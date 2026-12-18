@@ -140,6 +140,13 @@ jest.mock("lucide-react", () => {
     ArrowUp: icon("ArrowUp"),
     ArrowDown: icon("ArrowDown"),
     ArrowUpDown: icon("ArrowUpDown"),
+    ChevronDown: icon("ChevronDown"),
+    FileSpreadsheet: icon("FileSpreadsheet"),
+    FileText: icon("FileText"),
+    FileJson: icon("FileJson"),
+    Check: icon("Check"),
+    CheckIcon: icon("CheckIcon"),
+    ChevronRightIcon: icon("ChevronRightIcon"),
   };
 });
 
@@ -333,6 +340,8 @@ describe("TransactionsPage — CSV export downloads the filtered dataset", () =>
   it("exports every row of the dataset and toasts the row count", async () => {
     renderPage();
     fireEvent.click(getExportButton());
+    const csvItem = await screen.findByRole("menuitem", { name: /export as csv/i });
+    fireEvent.click(csvItem);
 
     await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Exported 2 rows"));
 
