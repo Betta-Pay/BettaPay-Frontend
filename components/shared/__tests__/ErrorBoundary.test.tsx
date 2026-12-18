@@ -68,6 +68,9 @@ describe('ErrorBoundary', () => {
     expect(
       screen.getByRole('link', { name: /go to dashboard/i })
     ).toHaveAttribute('href', '/dashboard');
+    expect(
+      screen.getByRole('link', { name: /contact support/i })
+    ).toHaveAttribute('href', '/contact');
 
     expect(consoleErrorSpy).toHaveBeenCalledWith(
       'Unhandled render error caught by ErrorBoundary',
