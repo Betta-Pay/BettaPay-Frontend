@@ -10,7 +10,20 @@ jest.mock('@/lib/utils', () => ({
 jest.mock('@/components/ui/button', () => {
   const React = require('react');
   const Button = React.forwardRef(
-    ({ className, children, onClick, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>, ref: React.Ref<HTMLButtonElement>) => (
+    (
+      {
+        className,
+        children,
+        onClick,
+        variant: _variant,
+        size: _size,
+        ...props
+      }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+        variant?: string;
+        size?: string;
+      },
+      ref: React.Ref<HTMLButtonElement>,
+    ) => (
       <button ref={ref} className={className} onClick={onClick} {...props}>
         {children}
       </button>
@@ -50,12 +63,28 @@ describe('EmptyState', () => {
     expect(screen.queryByText('There is nothing to show here.')).not.toBeInTheDocument();
   });
 
-  it('renders the icon', () => {
-    render(<EmptyState icon={MockIcon} title="Empty" />);
+  it('renders the icon inside an aria-hidden badge', () => {
+    const { container } = render(<EmptyState icon={MockIcon} title="Empty" />);
     expect(screen.getByTestId('mock-icon')).toBeInTheDocument();
+    const badge = container.querySelector('[data-slot="empty-state-icon"]');
+    expect(badge).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('renders the CTA button when action is provided', () => {
+  it('renders a custom illustration instead of the icon badge when provided', () => {
+    const { container } = render(
+      <EmptyState
+        icon={MockIcon}
+        illustration={<div data-testid="custom-illustration" />}
+        title="Illustrated empty state"
+      />,
+    );
+    expect(screen.getByTestId('custom-illustration')).toBeInTheDocument();
+    expect(screen.queryByTestId('mock-icon')).not.toBeInTheDocument();
+    const slot = container.querySelector('[data-slot="empty-state-illustration"]');
+    expect(slot).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('renders the primary CTA button when action is provided', () => {
     const onClick = jest.fn();
     render(
       <EmptyState
@@ -64,7 +93,7 @@ describe('EmptyState', () => {
         action={{ label: 'Create Something', onClick }}
       />,
     );
-    const button = screen.getByText('Create Something');
+    const button = screen.getByRole('button', { name: 'Create Something' });
     expect(button).toBeInTheDocument();
     fireEvent.click(button);
     expect(onClick).toHaveBeenCalledTimes(1);
@@ -75,7 +104,7 @@ describe('EmptyState', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('renders secondary action when provided', () => {
+  it('renders secondary action and custom actions slot', () => {
     const onSecondary = jest.fn();
     render(
       <EmptyState
@@ -83,25 +112,66 @@ describe('EmptyState', () => {
         title="Empty"
         action={{ label: 'Primary', onClick: jest.fn() }}
         secondaryAction={{ label: 'Secondary', onClick: onSecondary }}
+        actions={<a href="/docs">Read docs</a>}
       />,
     );
-    const secondaryBtn = screen.getByText('Secondary');
+    const secondaryBtn = screen.getByRole('button', { name: 'Secondary' });
     expect(secondaryBtn).toBeInTheDocument();
     fireEvent.click(secondaryBtn);
     expect(onSecondary).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('link', { name: 'Read docs' })).toBeInTheDocument();
   });
 
-  it('has role="status" for accessibility', () => {
+  it('has role="status" and accessible label', () => {
     render(<EmptyState icon={MockIcon} title="Empty" />);
-    expect(screen.getByRole('status')).toBeInTheDocument();
+    const status = screen.getByRole('status');
+    expect(status).toBeInTheDocument();
+    expect(status).toHaveAttribute('aria-label', 'Empty');
   });
 
-  it('applies compact styles when compact is true', () => {
-    const { container } = render(
+  it('applies compact styles when compact is true or size="compact"', () => {
+    const { container, rerender } = render(
       <EmptyState icon={MockIcon} title="Compact" compact />,
     );
-    const statusDiv = container.querySelector('[role="status"]');
+    let statusDiv = container.querySelector('[role="status"]');
     expect(statusDiv?.className).toContain('py-6');
+    expect(statusDiv).toHaveAttribute('data-size', 'compact');
+
+    rerender(<EmptyState icon={MockIcon} title="Compact" size="compact" />);
+    statusDiv = container.querySelector('[role="status"]');
+    expect(statusDiv?.className).toContain('py-6');
+    expect(statusDiv).toHaveAttribute('data-size', 'compact');
+  });
+
+  it('renders card variant framing when variant="card"', () => {
+    const { container } = render(
+      <EmptyState icon={MockIcon} title="Card empty" variant="card" />,
+    );
+    const statusDiv = container.querySelector('[role="status"]');
+    expect(statusDiv).toHaveAttribute('data-variant', 'card');
+    expect(statusDiv?.className).toContain('border-dashed');
+  });
+
+  it('wraps in a full-width table row when colSpan is provided', () => {
+    const { container } = render(
+      <table>
+        <tbody>
+          <EmptyState
+            icon={MockIcon}
+            title="No table rows"
+            description="Adjust filters to view records."
+            colSpan={5}
+          />
+        </tbody>
+      </table>,
+    );
+    const row = container.querySelector('tbody > tr[data-slot="empty-state-row"]');
+    const cell = row?.querySelector('td');
+    expect(row).toBeInTheDocument();
+    expect(cell).toHaveAttribute('colspan', '5');
+    const statusDiv = cell?.querySelector('[role="status"]');
+    expect(statusDiv).toHaveAttribute('data-variant', 'table');
+    expect(statusDiv).toHaveAttribute('data-size', 'compact');
   });
 
   it('applies custom className', () => {
