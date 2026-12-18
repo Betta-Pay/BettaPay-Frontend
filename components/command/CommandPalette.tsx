@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/lib/store/authStore";
 import { useWalletStore } from "@/lib/store/walletStore";
 import { ROUTES } from "@/lib/navigation/routes";
+import { extractLocaleFromPathname } from "@/lib/i18n/locales";
 import {
   actionsForRole,
   type CommandAction,
@@ -33,8 +34,16 @@ interface CommandPaletteProps {
  * - Actions are role-filtered by `actionsForRole`, so admins never see
  *   merchant-only actions and vice-versa.
  */
+function buildLocalizedLoginPath(pathname: string | null | undefined): string {
+  const currentPath =
+    pathname || (typeof window !== "undefined" ? window.location.pathname : "");
+  const localeMatch = extractLocaleFromPathname(currentPath);
+  return localeMatch ? `/${localeMatch.locale}${ROUTES.LOGIN}` : ROUTES.LOGIN;
+}
+
 export function CommandPalette({ role }: CommandPaletteProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const logout = useAuthStore((s) => s.logout);
   const network = useWalletStore((s) => s.network);
   const setNetwork = useWalletStore((s) => s.setNetwork);
@@ -52,13 +61,17 @@ export function CommandPalette({ role }: CommandPaletteProps) {
     () => ({
       role,
       navigate: (href) => router.push(href),
-      logout: () => {
-        logout();
-        router.push(ROUTES.LOGIN);
+      logout: async () => {
+        try {
+          await logout();
+        } catch {
+          // Local auth state is already cleared; still redirect to login.
+        }
+        router.push(buildLocalizedLoginPath(pathname));
       },
       switchNetwork: () => setNetwork(network === "testnet" ? "public" : "testnet"),
     }),
-    [role, router, logout, network, setNetwork],
+    [role, router, pathname, logout, network, setNetwork],
   );
 
   const allActions = useMemo(() => actionsForRole(role), [role]);
@@ -94,12 +107,15 @@ export function CommandPalette({ role }: CommandPaletteProps) {
   }, []);
 
   const run = useCallback(
-    (action: CommandAction | undefined) => {
+    async (action: CommandAction | undefined) => {
       if (!action) return;
       pushRecent(action.id);
       close();
-      if (action.href) ctx.navigate(action.href);
-      else void action.run?.(ctx);
+      if (action.href) {
+        ctx.navigate(action.href);
+      } else if (action.run) {
+        await action.run(ctx);
+      }
     },
     [ctx, pushRecent, close],
   );
@@ -169,7 +185,7 @@ export function CommandPalette({ role }: CommandPaletteProps) {
         break;
       case "Enter":
         e.preventDefault();
-        run(results[activeIndex]);
+        void run(results[activeIndex]);
         break;
       case "Escape":
         e.preventDefault();
@@ -248,7 +264,7 @@ export function CommandPalette({ role }: CommandPaletteProps) {
                     role="option"
                     aria-selected={isActive}
                     onMouseEnter={() => setActiveIndex(index)}
-                    onClick={() => run(action)}
+                    onClick={() => void run(action)}
                     className={cn(
                       "flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm transition-colors",
                       isActive

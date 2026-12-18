@@ -14,7 +14,7 @@ export type CommandRole = "merchant" | "admin";
 export interface CommandContext {
   navigate: (href: string) => void;
   role: CommandRole;
-  logout: () => void;
+  logout: () => Promise<void> | void;
   switchNetwork: () => void;
 }
 
