@@ -132,4 +132,33 @@ describe("MobileBottomNav i18n (#752)", () => {
     render(<MobileBottomNav />);
     expect(screen.getByRole("link", { name: "Payments" })).toHaveAttribute("aria-current", "page");
   });
+
+  it("enforces 44x44px minimum touch targets, safe-area padding, active pill, and non-truncated labels", () => {
+    mockPathname = "/wallet";
+    render(<MobileBottomNav />);
+
+    const nav = screen.getByRole("navigation", { name: "Mobile primary navigation" });
+    expect(nav).toHaveClass("pb-safe");
+
+    const links = screen.getAllByRole("link");
+    const moreButton = screen.getByRole("button", { name: "More navigation options" });
+    const interactiveItems = [...links, moreButton];
+
+    for (const item of interactiveItems) {
+      expect(item).toHaveClass("min-h-[44px]");
+      expect(item).toHaveClass("min-w-[44px]");
+      expect(item).toHaveClass("flex-1");
+    }
+
+    const walletLink = screen.getByRole("link", { name: "Wallet" });
+    const activePill = walletLink.querySelector(".bg-primary.rounded-full");
+    expect(activePill).toBeInTheDocument();
+
+    const labelNodes = interactiveItems.map((el) => el.querySelector("span:last-child"));
+    for (const label of labelNodes) {
+      expect(label).not.toBeNull();
+      expect(label).not.toHaveClass("truncate");
+      expect(label).not.toHaveClass("overflow-hidden");
+    }
+  });
 });
