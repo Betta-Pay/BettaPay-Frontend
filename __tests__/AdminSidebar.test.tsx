@@ -367,7 +367,7 @@ describe("MerchantSidebar — not affected by admin changes", () => {
       a.getAttribute("href") === "/dashboard"
     );
     expect(dashboardLink).toBeDefined();
-    expect(dashboardLink!.className).toMatch(/amber/); // active amber styling
+    expect(dashboardLink!.className).toMatch(/text-primary/); // active primary styling
   });
 
   it('still shows "BettaPay" branding (not admin branding)', () => {
@@ -388,7 +388,7 @@ describe("MerchantSidebar — not affected by admin changes", () => {
       a.getAttribute("href") === "/dashboard"
     );
     expect(dashboardLink).toBeDefined();
-    expect(dashboardLink!.className).toMatch(/amber/);
+    expect(dashboardLink!.className).toMatch(/text-primary/);
   });
 
   it("does not show 'Verified' when not logged in (issue #1131)", () => {

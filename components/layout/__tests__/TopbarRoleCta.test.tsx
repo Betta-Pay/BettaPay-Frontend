@@ -6,7 +6,7 @@ jest.mock("next-themes", () => ({
 }));
 
 const mockPush = jest.fn();
-jest.mock("next/navigation", () => ({ useRouter: () => ({ push: mockPush }) }));
+jest.mock("next/navigation", () => ({ useRouter: () => ({ push: mockPush }), usePathname: () => "/" }));
 
 let mockAuthState = {
   user: { name: "Merchant Acme", role: "merchant" } as Record<string, unknown> | null,
