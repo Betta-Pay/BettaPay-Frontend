@@ -11,7 +11,7 @@ import userEvent from "@testing-library/user-event";
 jest.mock("next-themes", () => ({
   useTheme: () => ({ theme: "light", setTheme: jest.fn(), resolvedTheme: "light" }),
 }));
-jest.mock("next/navigation", () => ({ useRouter: () => ({ push: jest.fn() }) }));
+jest.mock("next/navigation", () => ({ useRouter: () => ({ push: jest.fn() }), usePathname: () => "/" }));
 jest.mock("@/lib/store/authStore", () => ({
   useAuthStore: () => ({ user: { name: "Acme", email: "a@b.co" }, logout: jest.fn() }),
 }));

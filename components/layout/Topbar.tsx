@@ -5,6 +5,7 @@ import { Menu, LogOut, Settings, KeyRound, Search, Plus } from "lucide-react";
 import { openCommandPalette } from "@/lib/command/open";
 import { Button } from "@/components/ui";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { LanguageSelector } from "@/components/i18n/LanguageSelector";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui";
 import {
   DropdownMenu,
@@ -42,6 +43,8 @@ interface TopbarProps {
   unreadNotificationCount?: number;
   /** Unread admin alerts (admin shell only); adds to the bell badge. */
   alertUnreadCount?: number;
+  /** Explicitly hide merchant-only 'Create Link' CTA (e.g. inside AdminShell). */
+  hideCreateLink?: boolean;
 }
 
 export const Topbar = ({
@@ -50,6 +53,7 @@ export const Topbar = ({
   title,
   unreadNotificationCount = 0,
   alertUnreadCount = 0,
+  hideCreateLink = false,
 }: TopbarProps) => {
   const { user, role, logout } = useAuthStore();
   const isAdmin = (role ?? user?.role) === "admin";
@@ -123,7 +127,7 @@ export const Topbar = ({
 
       <div className="flex items-center gap-2 sm:gap-3 flex-1 justify-end">
         {/* Global Quick Action: Create Payment Link (Merchants only) */}
-        {!isAdmin && (
+        {!isAdmin && !hideCreateLink && (
           <Button
             onClick={() => router.push("/payments?create=true")}
             size="sm"
@@ -209,11 +213,13 @@ export const Topbar = ({
           </button>
         </div>
 
-        {/* Notifications */}
+        {/* Notifications, Language & Theme */}
         <NotificationCenter
           unreadNotificationCount={unreadNotificationCount}
           alertUnreadCount={alertUnreadCount}
         />
+
+        <LanguageSelector />
 
         <ThemeToggle />
 
