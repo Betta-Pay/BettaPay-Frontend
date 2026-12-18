@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
+import { DM_Sans, Fraunces } from "next/font/google";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "@/components/ui";
 import { ConditionalAppProviders } from "@/components/providers/ConditionalAppProviders";
@@ -20,6 +21,18 @@ import {
 
 
 
+
+const dmSans = DM_Sans({
+  subsets: ["latin"],
+  variable: "--font-body",
+  display: "swap",
+});
+
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  variable: "--font-heading",
+  display: "swap",
+});
 
 export function generateMetadata(): Metadata {
   return {
@@ -87,12 +100,23 @@ export default async function RootLayout({
   );
 
   return (
-    <html lang={htmlLang} dir={documentDirection} suppressHydrationWarning className={cn("font-sans antialiased")}>
-      <body className="min-h-screen bg-background text-foreground">
+    <html
+      lang={htmlLang}
+      dir={documentDirection}
+      suppressHydrationWarning
+      className={cn(dmSans.variable, fraunces.variable, "font-sans antialiased")}
+    >
+      <body
+        className={cn(
+          dmSans.variable,
+          fraunces.variable,
+          "min-h-screen bg-background font-sans text-foreground"
+        )}
+      >
         <RouteProgress />
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 rounded-md bg-background px-4 py-2 text-sm font-medium text-foreground shadow-md ring-2 ring-ring"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[110] focus:inline-flex focus:min-h-[44px] focus:items-center focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-primary-foreground focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-foreground focus:ring-offset-2 focus:ring-offset-background"
         >
           Skip to main content
         </a>

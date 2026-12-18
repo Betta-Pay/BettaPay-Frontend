@@ -84,8 +84,11 @@ export default function MerchantLayout({
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {isTestnet && (
-          <div className="bg-yellow-400/90 dark:bg-yellow-500/90 px-4 py-2 text-center text-xs sm:text-sm font-medium text-yellow-950 flex items-center justify-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
+          <div
+            role="status"
+            className="bg-status-warn-bg text-status-warn border-b border-status-warn-border px-4 py-2 text-center text-xs sm:text-sm font-medium flex items-center justify-center gap-2"
+          >
+            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>You are on Stellar Testnet &mdash; transactions use test tokens</span>
           </div>
         )}
@@ -96,7 +99,7 @@ export default function MerchantLayout({
         />
 
         <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto bg-background/50 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0">
-          <div className="mx-auto max-w-7xl px-3 sm:px-6 py-4 sm:py-8 space-y-6">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 space-y-6">
             <OnboardingWizard />
             <PageTransition>
               <ErrorBoundary>{children}</ErrorBoundary>
