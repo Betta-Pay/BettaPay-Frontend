@@ -1,11 +1,26 @@
 "use client";
 
 import { Languages } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useRouter, usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
-import { isSupportedLocale, localeStorageKey, stripLocalePrefix, supportedLocales } from "@/lib/i18n/config";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  isSupportedLocale,
+  localeStorageKey,
+  stripLocalePrefix,
+  supportedLocales,
+  type Locale,
+} from "@/lib/i18n/config";
 import { getLocaleDirection } from "@/lib/i18n/locales";
 
 export function LanguageSelector() {
@@ -13,7 +28,7 @@ export function LanguageSelector() {
   const router = useRouter();
   const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
-  const [currentLocale, setCurrentLocale] = useState("en");
+  const [currentLocale, setCurrentLocale] = useState<Locale>("en");
 
   // Determine the current locale on mount in the browser only
   useEffect(() => {
@@ -29,6 +44,15 @@ export function LanguageSelector() {
     }
     setMounted(true);
   }, [i18n.resolvedLanguage]);
+
+  const localeItems = useMemo(
+    () =>
+      supportedLocales.map((locale) => ({
+        value: locale,
+        label: t(`languages.${locale}`),
+      })),
+    [t],
+  );
 
   const changeLanguage = (locale: string) => {
     if (!isSupportedLocale(locale)) return;
@@ -49,35 +73,87 @@ export function LanguageSelector() {
     router.push(newPath);
   };
 
-  // Prevent hydration mismatch: don't render until mounted in browser
   if (!mounted) {
     return (
-      <label className="relative flex items-center text-muted-foreground">
-        <span className="sr-only">{t("common.language")}</span>
-        <Languages className="pointer-events-none absolute left-2 h-4 w-4" aria-hidden="true" />
-        <select
-          disabled
-          className="h-9 rounded-lg border border-border bg-background pl-8 pr-2 text-sm font-medium outline-none focus:ring-2 focus:ring-ring"
+      <Select disabled value={currentLocale} items={localeItems}>
+        <SelectTrigger
+          size="sm"
           aria-label={t("common.language")}
+          className="h-9 min-w-[7.5rem] rounded-xl border-border bg-card/80 px-2.5 text-xs sm:text-sm font-medium text-muted-foreground shadow-xs"
         >
-          <option>Loading...</option>
-        </select>
-      </label>
+          <Languages className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="truncate">{t("common.language")}</span>
+        </SelectTrigger>
+      </Select>
     );
   }
 
   return (
-    <label className="relative flex items-center text-muted-foreground">
-      <span className="sr-only">{t("common.language")}</span>
-      <Languages className="pointer-events-none absolute left-2 h-4 w-4" aria-hidden="true" />
-      <select
-        value={currentLocale}
-        onChange={(event) => changeLanguage(event.target.value)}
-        className="h-9 rounded-lg border border-border bg-background pl-8 pr-2 text-sm font-medium outline-none focus:ring-2 focus:ring-ring"
+    <Select
+      value={currentLocale}
+      items={localeItems}
+      onValueChange={(value) => {
+        if (typeof value === "string") {
+          changeLanguage(value);
+        }
+      }}
+    >
+      <SelectTrigger
+        size="sm"
         aria-label={t("common.language")}
+        className="h-9 min-w-[7.5rem] rounded-xl border-border bg-card/80 px-2.5 text-xs sm:text-sm font-medium text-foreground shadow-xs hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {supportedLocales.map((locale) => <option key={locale} value={locale}>{t(`languages.${locale}`)}</option>)}
-      </select>
-    </label>
+        <Languages className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <SelectValue placeholder={t("common.language")}>
+          {(value: unknown) => {
+            const active =
+              typeof value === "string" && isSupportedLocale(value)
+                ? value
+                : currentLocale;
+            return (
+              <span className="flex items-center gap-1.5 min-w-0">
+                <span className="truncate">{t(`languages.${active}`)}</span>
+                <span
+                  aria-hidden="true"
+                  data-testid="language-locale-badge"
+                  className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
+                >
+                  {active}
+                </span>
+              </span>
+            );
+          }}
+        </SelectValue>
+      </SelectTrigger>
+
+      <SelectContent
+        align="end"
+        alignItemWithTrigger={false}
+        className="min-w-[11.5rem] rounded-xl border-border shadow-dropdown"
+      >
+        <SelectGroup>
+          <SelectLabel className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            {t("common.language")}
+          </SelectLabel>
+          {supportedLocales.map((locale) => (
+            <SelectItem
+              key={locale}
+              value={locale}
+              className="cursor-pointer rounded-lg py-1.5 pr-8 pl-2"
+            >
+              <span className="flex w-full items-center justify-between gap-3">
+                <span>{t(`languages.${locale}`)}</span>
+                <span
+                  aria-hidden="true"
+                  className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"
+                >
+                  {locale}
+                </span>
+              </span>
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
   );
 }
