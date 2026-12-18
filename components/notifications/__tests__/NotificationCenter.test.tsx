@@ -4,23 +4,20 @@ import { NotificationCenter } from '../NotificationCenter';
 import { CSRF_HEADER_NAME } from '@/lib/utils/csrf';
 import { DEFAULT_NOTIFICATION_PREFERENCES, type NotificationItem } from '@/lib/notifications';
 
-// The dropdown is Base UI chrome; this suite exercises NotificationCenter's
-// data flow, so the panel is rendered inline instead of behind an open menu.
-// (Opening the real menu throws today: `DropdownMenuLabel` renders
-// `Menu.GroupLabel` without a `Menu.Group` ancestor — pre-existing on develop,
-// unrelated to #1134, and reported rather than fixed here.)
-jest.mock('@/components/ui/dropdown-menu', () => {
+// The popover is Base UI chrome; this suite exercises NotificationCenter's
+// data flow and markup inline without needing portal positioning.
+jest.mock('@/components/ui/popover', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const ReactLocal = require('react');
   const passThrough = (props: { children?: React.ReactNode }) =>
     ReactLocal.createElement(ReactLocal.Fragment, null, props.children);
   return {
     __esModule: true,
-    DropdownMenu: passThrough,
-    DropdownMenuContent: passThrough,
-    DropdownMenuLabel: passThrough,
-    DropdownMenuSeparator: () => null,
-    DropdownMenuTrigger: (props: { render?: React.ReactNode }) => props.render ?? null,
+    Popover: passThrough,
+    PopoverContent: passThrough,
+    PopoverTitle: (props: { children?: React.ReactNode; className?: string }) =>
+      ReactLocal.createElement('h2', { className: props.className }, props.children),
+    PopoverTrigger: (props: { render?: React.ReactNode }) => props.render ?? null,
   };
 });
 
@@ -275,5 +272,47 @@ describe('NotificationCenter realtime stream (#1134)', () => {
     for (const call of api.patchCalls) {
       expect(call.headers).not.toHaveProperty(CSRF_HEADER_NAME);
     }
+  });
+});
+
+describe('NotificationCenter popover polish & accessibility', () => {
+  let serverNotifications: NotificationItem[];
+
+  beforeEach(() => {
+    serverNotifications = [];
+    installFakeApi(() => serverNotifications);
+  });
+
+  it('displays unread numeric badge capped at 99+ and an unread indicator dot', async () => {
+    serverNotifications = [
+      makeNotification({ id: 'n-unread', read: false }),
+      makeNotification({ id: 'n-read', title: 'Read item', read: true }),
+    ];
+
+    render(<NotificationCenter unreadNotificationCount={105} alertUnreadCount={2} />);
+
+    // Before fetch resolves, prop fallback shows capped 99+ badge
+    expect(screen.getByTestId('notification-unread-badge')).toHaveTextContent('99+');
+
+    await screen.findByText('Payment received');
+
+    // After fetch resolves, localUnread (1) + alertUnreadCount (2) = 3
+    expect(screen.getByTestId('notification-unread-badge')).toHaveTextContent('3');
+    expect(screen.getByText('3 unread')).toBeInTheDocument();
+    expect(screen.getByTestId('unread-dot-n-unread')).toBeInTheDocument();
+    expect(screen.queryByTestId('unread-dot-n-read')).not.toBeInTheDocument();
+  });
+
+  it('renders platform alert card, empty state, and footer link to /notifications', async () => {
+    render(<NotificationCenter alertUnreadCount={2} />);
+
+    expect(await screen.findByText('No notifications yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /mark all read/i })).toBeDisabled();
+
+    const alertsLink = screen.getByRole('link', { name: /2 unread platform alerts/i });
+    expect(alertsLink).toHaveAttribute('href', '/alerts');
+
+    const footerLink = screen.getByRole('link', { name: /view all notifications/i });
+    expect(footerLink).toHaveAttribute('href', '/notifications');
   });
 });
