@@ -1,38 +1,137 @@
-'use client';
+"use client";
 
-import { ReactNode } from 'react';
+import * as React from "react";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 
-interface NetworkTooltipProps {
-  children: ReactNode;
-  /** Whether to show the tooltip (i.e. when the action is disabled due to offline) */
-  show: boolean;
+export const OFFLINE_MESSAGE = "Internet connection required";
+
+export interface NetworkTooltipProps {
+  children: React.ReactNode;
+  /** Whether to show the tooltip (e.g. when the wrapped control is disabled). */
+  show?: boolean;
+  /** Convenience inverse of `show` for network-aware callers (`!isOnline`). */
+  isOnline?: boolean;
+  /** Tooltip explanation displayed on hover, keyboard focus, or touch tap. */
   message?: string;
-  /**
-   * Optional id for the inner tooltip element so it can be targeted by
-   * `aria-describedby` on the wrapped child for screen-reader users.
-   */
+  /** Optional id applied to the tooltip popup for `aria-describedby` wiring. */
   id?: string;
+  /** Preferred tooltip placement relative to the trigger. */
+  side?: "top" | "right" | "bottom" | "left";
+  /** Optional classes for the focusable trigger wrapper. */
+  className?: string;
 }
 
+/**
+ * Conditionally wraps a disabled or gated control in an accessible,
+ * touch-friendly Tooltip.
+ *
+ * HTML `disabled` buttons suppress pointer and focus events, so when active
+ * this wraps the child in a focusable `<span>` trigger that supports hover,
+ * keyboard (`Tab`, `Enter`/`Space` toggle, `Escape` dismiss), and touch taps
+ * with outside-tap dismissal. When inactive, children render directly with
+ * zero wrapper overhead.
+ */
 export function NetworkTooltip({
   children,
   show,
-  message = 'Internet connection required',
+  isOnline,
+  message = OFFLINE_MESSAGE,
   id,
+  side = "top",
+  className,
 }: NetworkTooltipProps) {
-  if (!show) return <>{children}</>;
+  const generatedId = React.useId();
+  const tooltipId = id ?? generatedId;
+  const shouldShow = show ?? (isOnline !== undefined ? !isOnline : false);
+
+  const [open, setOpen] = React.useState(false);
+  const triggerRef = React.useRef<HTMLSpanElement>(null);
+  const pointerTypeRef = React.useRef<string>("");
+
+  React.useEffect(() => {
+    if (!shouldShow) {
+      setOpen(false);
+    }
+  }, [shouldShow]);
+
+  React.useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDownOutside = (event: PointerEvent) => {
+      if (
+        triggerRef.current &&
+        !triggerRef.current.contains(event.target as Node)
+      ) {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDownOutside);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDownOutside);
+    };
+  }, [open]);
+
+  if (!shouldShow) {
+    return <>{children}</>;
+  }
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLSpanElement>) => {
+    pointerTypeRef.current = event.pointerType;
+  };
+
+  const handleClick = () => {
+    if (pointerTypeRef.current === "touch" || pointerTypeRef.current === "") {
+      setOpen((prev) => !prev);
+    }
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLSpanElement>) => {
+    if (event.key === "Escape") {
+      setOpen(false);
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      setOpen((prev) => !prev);
+    }
+  };
 
   return (
-    <div className="relative group/nettooltip inline-block">
-      {children}
-      <div
-        id={id}
-        role="tooltip"
-        className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 -translate-x-1/2 rounded-md bg-slate-900 px-2.5 py-1.5 text-xs text-white whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover/nettooltip:opacity-100"
-      >
-        {message}
-        <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-900" />
-      </div>
-    </div>
+    <TooltipProvider delay={150}>
+      <Tooltip open={open} onOpenChange={setOpen}>
+        <TooltipTrigger
+          render={
+            <span
+              ref={triggerRef}
+              tabIndex={0}
+              aria-label={message}
+              aria-describedby={open ? tooltipId : undefined}
+              data-testid="network-tooltip-trigger"
+              onPointerDown={handlePointerDown}
+              onClick={handleClick}
+              onKeyDown={handleKeyDown}
+              className={cn(
+                "inline-flex items-center touch-manipulation rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                className
+              )}
+            />
+          }
+        >
+          {children}
+        </TooltipTrigger>
+        <TooltipContent
+          id={tooltipId}
+          side={side}
+          data-testid="network-tooltip-content"
+        >
+          {message}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }

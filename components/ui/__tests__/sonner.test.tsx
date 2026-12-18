@@ -142,3 +142,55 @@ describe("Toaster responsive positioning (#733)", () => {
     expect(toaster()).toHaveAttribute("data-x-position", "right");
   });
 });
+
+describe("Toaster semantic theming and close button", () => {
+  const originalMatchMedia = window.matchMedia;
+
+  beforeEach(() => {
+    installMatchMedia();
+    mobileViewport = false;
+  });
+
+  afterEach(async () => {
+    await clearToasts();
+    window.matchMedia = originalMatchMedia;
+  });
+
+  it("exposes semantic status CSS variables and renders a close button by default", async () => {
+    render(<Toaster />);
+    await showToast();
+
+    const el = toaster();
+    const style = el?.getAttribute("style") ?? "";
+    expect(style).toContain("--success-bg");
+    expect(style).toContain("--warning-bg");
+    expect(style).toContain("--error-bg");
+    expect(style).toContain("--info-bg");
+    expect(el?.querySelector("[data-close-button]")).toBeInTheDocument();
+  });
+
+  it("applies semantic status classes to success, warning, error, and info toasts", async () => {
+    render(<Toaster />);
+
+    act(() => {
+      toast.success("Success toast", { duration: Infinity });
+      toast.warning("Warning toast", { duration: Infinity });
+      toast.error("Error toast", { duration: Infinity });
+      toast.info("Info toast", { duration: Infinity });
+    });
+
+    await waitFor(() => {
+      expect(document.querySelectorAll("[data-sonner-toast]").length).toBe(4);
+    });
+
+    const successToast = document.querySelector('[data-sonner-toast][data-type="success"]');
+    const warningToast = document.querySelector('[data-sonner-toast][data-type="warning"]');
+    const errorToast = document.querySelector('[data-sonner-toast][data-type="error"]');
+    const infoToast = document.querySelector('[data-sonner-toast][data-type="info"]');
+
+    expect(successToast?.className).toContain("bg-status-ok-bg");
+    expect(warningToast?.className).toContain("bg-status-warn-bg");
+    expect(errorToast?.className).toContain("bg-status-down-bg");
+    expect(infoToast?.className).toContain("bg-status-info-bg");
+  });
+});

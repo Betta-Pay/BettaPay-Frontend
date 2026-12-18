@@ -58,4 +58,15 @@ describe('CurrencyDisplay', () => {
     render(<CurrencyDisplay amount={0} />);
     expect(screen.getByText(formatCurrency(0, 'USDC'))).toBeInTheDocument();
   });
+
+  it('enforces tabular-nums and nowrap alignment on currency values', () => {
+    const { rerender } = render(<CurrencyDisplay amount={1250} />);
+    const formatted = screen.getByText('USDC 1,250.00');
+    expect(formatted).toHaveClass('tabular-nums');
+    expect(formatted).toHaveClass('whitespace-nowrap');
+
+    rerender(<CurrencyDisplay amount={null} />);
+    const missing = screen.getByLabelText('No amount');
+    expect(missing).toHaveClass('tabular-nums');
+  });
 });
