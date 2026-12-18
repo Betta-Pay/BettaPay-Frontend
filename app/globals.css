@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=Fraunces:ital,opsz,wght@0,9..144,100..900;1,9..144,100..900&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -29,24 +27,19 @@
    * - Brand Logos: Background wrappers for external logos that require specific contrast.
    */
   :root {
-    /* ── Font tokens ── */
-    /* font-heading resolves the Tailwind `font-heading` utility (card.tsx, dialog.tsx).
-       Set by next/font/google via the --font-heading CSS variable from Fraunces. */
-    --font-heading: "Fraunces", serif;
-
-    /* font-body resolves the Tailwind `font-sans` utility for body text.
-       Set by next/font/google via the --font-body CSS variable from DM Sans. */
-    --font-body: "DM Sans", sans-serif;
+    /* Fonts (--font-body, --font-heading) are injected on <html> and <body>
+       via next/font/google in app/layout.tsx to avoid duplicate @import and FOUT. */
 
     /* ── Shadow tokens ── */
-    --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.05), 0 1px 2px -1px rgb(0 0 0 / 0.05);
-    --shadow-card-hover: 0 4px 6px -1px rgb(0 0 0 / 0.07), 0 2px 4px -2px rgb(0 0 0 / 0.07);
-    --shadow-button: 0 1px 3px 0 rgb(0 0 0 / 0.08), 0 0 0 1px rgb(240 165 0 / 0.15);
-    --shadow-dropdown: 0 4px 6px -1px rgb(0 0 0 / 0.08), 0 2px 4px -2px rgb(0 0 0 / 0.06), 0 0 0 1px rgb(0 0 0 / 0.05);
-    --shadow-glow: 0 0 20px rgba(240, 165, 0, 0.3);
-    --shadow-glow-hover: 0 0 25px rgba(240, 165, 0, 0.5);
-    --shadow-nav-bottom: 0 -4px 10px rgb(0 0 0 / 0.04);
-    --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+    --shadow-xs: 0 1px 2px 0 rgb(15 23 42 / 0.04);
+    --shadow-card: 0 1px 3px 0 rgb(15 23 42 / 0.05), 0 1px 2px -1px rgb(15 23 42 / 0.04);
+    --shadow-card-hover: 0 8px 16px -4px rgb(15 23 42 / 0.08), 0 2px 6px -2px rgb(15 23 42 / 0.05);
+    --shadow-button: 0 1px 2px 0 rgb(15 23 42 / 0.08), 0 0 0 1px rgb(240 165 0 / 0.18);
+    --shadow-dropdown: 0 10px 24px -4px rgb(15 23 42 / 0.10), 0 4px 8px -2px rgb(15 23 42 / 0.06), 0 0 0 1px rgb(15 23 42 / 0.06);
+    --shadow-glow: 0 0 20px rgb(240 165 0 / 0.28);
+    --shadow-glow-hover: 0 0 25px rgb(240 165 0 / 0.45);
+    --shadow-nav-bottom: 0 -4px 12px rgb(15 23 42 / 0.05);
+    --shadow-xl: 0 20px 25px -5px rgb(15 23 42 / 0.12), 0 8px 10px -6px rgb(15 23 42 / 0.08);
 
     /* ── Surface tokens (redesign spec §4) ──
        Background is an anti-glare off-white; cards sit on pure white with a
@@ -68,7 +61,7 @@
     --muted-foreground: #64748B;
     --accent: #F1F5F9;
     --accent-foreground: #0F172A;
-    --destructive: #EF4444;
+    --destructive: #DC2626;
     --destructive-foreground: #FFFFFF;
     --success: #10B981;
     --success-foreground: #022C22;
@@ -76,14 +69,6 @@
     --warning-foreground: #020617;
     --info: #3B82F6;
     --info-foreground: #FFFFFF;
-
-    /* ── Environment indicators (Topbar network pill) ──
-       Amber = Testnet/Sandbox, Emerald = Mainnet. Used for the border glow
-       that guards against accidental live-contract execution. */
-    --env-testnet: #F59E0B;
-    --env-testnet-glow: rgb(245 158 11 / 0.35);
-    --env-mainnet: #10B981;
-    --env-mainnet-glow: rgb(16 185 129 / 0.35);
 
     /* ── Status palette (see components/status, StatusBadge, SystemHealthCard) ──
        Opaque foreground/background pairs rather than alpha tints, so the
@@ -109,11 +94,12 @@
     --status-neutral-fg: #334155;
     --status-neutral-bg: #F1F5F9;
     --status-neutral-border: #CBD5E1;
-    --border: rgb(15 23 42 / 0.08);
+    --border: rgb(15 23 42 / 0.10);
     /* Form-control boundary. Kept opaque and darker than --border so input
-       outlines clear the 3:1 non-text contrast minimum (WCAG 1.4.11). */
-    --input: #8592A6;
-    --ring: #F0A500;
+       outlines clear the 3:1 non-text contrast minimum across light surfaces (WCAG 1.4.11). */
+    --input: #738096;
+    /* Focus ring clears 3:1 non-text contrast on light surfaces (#FFFFFF, #FAFAFC, #F1F5F9). */
+    --ring: #B45309;
     --radius: 0.75rem;
     --chart-1: #F0A500;
     --chart-2: #2563EB;
@@ -127,20 +113,21 @@
     --sidebar-primary-foreground: #020617;
     --sidebar-accent: #F1F5F9;
     --sidebar-accent-foreground: #0F172A;
-    --sidebar-border: rgb(15 23 42 / 0.08);
-    --sidebar-ring: #F0A500;
+    --sidebar-border: rgb(15 23 42 / 0.10);
+    --sidebar-ring: #B45309;
   }
 
   .dark {
-    /* ── Shadow tokens (dark mode — lighter, more diffuse) ── */
-    --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.2), 0 1px 2px -1px rgb(0 0 0 / 0.2);
-    --shadow-card-hover: 0 4px 6px -1px rgb(0 0 0 / 0.3), 0 2px 4px -2px rgb(0 0 0 / 0.25);
-    --shadow-button: 0 1px 3px 0 rgb(0 0 0 / 0.25), 0 0 0 1px rgb(251 191 36 / 0.2);
-    --shadow-dropdown: 0 4px 6px -1px rgb(0 0 0 / 0.35), 0 2px 4px -2px rgb(0 0 0 / 0.3), 0 0 0 1px rgb(255 255 255 / 0.05);
-    --shadow-glow: 0 0 20px rgba(251, 191, 36, 0.25);
-    --shadow-glow-hover: 0 0 25px rgba(251, 191, 36, 0.4);
-    --shadow-nav-bottom: 0 -4px 10px rgb(0 0 0 / 0.15);
-    --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.4), 0 8px 10px -6px rgb(0 0 0 / 0.35);
+    /* ── Shadow tokens (dark mode — deeper cast with subtle top highlight) ── */
+    --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.25);
+    --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.28), 0 1px 2px -1px rgb(0 0 0 / 0.22), inset 0 1px 0 0 rgb(255 255 255 / 0.04);
+    --shadow-card-hover: 0 8px 18px -4px rgb(0 0 0 / 0.42), 0 2px 6px -2px rgb(0 0 0 / 0.3), inset 0 1px 0 0 rgb(255 255 255 / 0.06);
+    --shadow-button: 0 1px 2px 0 rgb(0 0 0 / 0.3), 0 0 0 1px rgb(251 191 36 / 0.22);
+    --shadow-dropdown: 0 12px 28px -4px rgb(0 0 0 / 0.5), 0 4px 10px -2px rgb(0 0 0 / 0.35), 0 0 0 1px rgb(255 255 255 / 0.08);
+    --shadow-glow: 0 0 20px rgb(251 191 36 / 0.24);
+    --shadow-glow-hover: 0 0 25px rgb(251 191 36 / 0.4);
+    --shadow-nav-bottom: 0 -4px 12px rgb(0 0 0 / 0.25);
+    --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.48), 0 8px 10px -6px rgb(0 0 0 / 0.36);
 
     --background: #090D16;
     --foreground: #F8FAFC;
@@ -166,11 +153,6 @@
     --info: #60A5FA;
     --info-foreground: #0F172A;
 
-    --env-testnet: #FBBF24;
-    --env-testnet-glow: rgb(251 191 36 / 0.3);
-    --env-mainnet: #34D399;
-    --env-mainnet-glow: rgb(52 211 153 / 0.3);
-
     /* ── Status palette (dark) — all fg/bg pairs verified >= 4.5:1 (WCAG AA, issue #460) ── */
     --status-ok-fg: #6EE7B7;
     --status-ok-bg: #0B3B2E;
@@ -190,9 +172,10 @@
     --status-neutral-fg: #CBD5E1;
     --status-neutral-bg: #293548;
     --status-neutral-border: #475569;
-    --border: rgb(255 255 255 / 0.08);
-    --input: #64748B;
-    --ring: #F0A500;
+    --border: rgb(255 255 255 / 0.10);
+    /* Form-control boundary clearing >= 3:1 non-text contrast across dark surfaces. */
+    --input: #738299;
+    --ring: #FBBF24;
     --chart-1: #F0A500;
     --chart-2: #60A5FA;
     --chart-3: #34D399;
@@ -205,8 +188,8 @@
     --sidebar-primary-foreground: #020617;
     --sidebar-accent: #1E293B;
     --sidebar-accent-foreground: #F8FAFC;
-    --sidebar-border: rgb(255 255 255 / 0.08);
-    --sidebar-ring: #F0A500;
+    --sidebar-border: rgb(255 255 255 / 0.10);
+    --sidebar-ring: #FBBF24;
   }
 
   html {
@@ -227,19 +210,6 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--ring) 25%, transparent);
-    border-radius: 4px;
-  }
-
-  /* Ensure all focusable elements have visible focus indicators */
-  a:focus-visible,
-  button:focus-visible,
-  input:focus-visible,
-  select:focus-visible,
-  textarea:focus-visible,
-  [tabindex]:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--ring) 25%, transparent);
