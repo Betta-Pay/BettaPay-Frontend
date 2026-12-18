@@ -44,17 +44,19 @@ describe("Not found recovery journey (issue #735)", () => {
     mockCookieJar.clear();
   });
 
-  it("offers a branded route home for anonymous visitors", () => {
+  it("offers a branded route home and recovery links for anonymous visitors", () => {
     const html = renderNotFound();
 
     expect(html).toContain("BettaPay");
     expect(html).toContain('href="/"');
     expect(html).toContain("Return to Home");
+    expect(html).toContain('href="/docs"');
     expect(html).toContain('href="/contact"');
     expect(html).not.toContain("Return to Dashboard");
+    expect(html).not.toContain('href="/overview"');
   });
 
-  it("returns merchants to their dashboard", () => {
+  it("returns merchants to their dashboard alongside Home and Docs links", () => {
     mockCookieJar.set("auth_token", validToken);
     mockCookieJar.set("user_role", "merchant");
 
@@ -63,6 +65,8 @@ describe("Not found recovery journey (issue #735)", () => {
     expect(html).toContain("BettaPay");
     expect(html).toContain('href="/dashboard"');
     expect(html).toContain("Return to Dashboard");
+    expect(html).toContain('href="/"');
+    expect(html).toContain('href="/docs"');
     expect(html).toContain('href="/contact"');
   });
 
@@ -74,6 +78,7 @@ describe("Not found recovery journey (issue #735)", () => {
 
     expect(html).toContain("BettaPay");
     expect(html).toContain('href="/overview"');
+    expect(html).toContain("Admin Overview");
     expect(html).toContain("Return to Dashboard");
   });
 
