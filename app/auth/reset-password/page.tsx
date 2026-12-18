@@ -1,30 +1,48 @@
 "use client";
 
-import { useState, useId, useRef, useCallback, useMemo } from 'react';
-import { useSearchParams } from 'next/navigation';
-import Link from 'next/link';
-import { Loader2, CheckCircle2, ArrowLeft, Eye, EyeOff, Check, X } from 'lucide-react';
+import { Suspense, useCallback, useId, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Circle,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  ShieldCheck,
+  XCircle,
+} from "lucide-react";
 
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { useAppTranslation } from '@/lib/i18n/useAppTranslation';
-import { ROUTES } from '@/lib/navigation/routes';
+import {
+  Alert,
+  AlertDescription,
+  Badge,
+  Button,
+  buttonVariants,
+  Input,
+  Label,
+  Progress,
+} from "@/components/ui";
+import { useAppTranslation } from "@/lib/i18n/useAppTranslation";
+import { ROUTES } from "@/lib/navigation/routes";
+import { STATUS_TONE_BADGE } from "@/lib/status/palette";
+import { cn } from "@/lib/utils";
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-type PageState = 'form' | 'success';
+type PageState = "form" | "success";
 
 type SubmitError =
-  | 'tokenExpired'
-  | 'tokenInvalid'
-  | 'passwordMismatch'
-  | 'passwordWeak'
-  | 'tooManyRequests'
-  | 'generic'
+  | "tokenExpired"
+  | "tokenInvalid"
+  | "passwordMismatch"
+  | "passwordWeak"
+  | "tooManyRequests"
+  | "generic"
   | null;
-
-// ─── Password requirements ───────────────────────────────────────────────────
 
 interface PasswordRequirement {
   key: string;
@@ -32,23 +50,37 @@ interface PasswordRequirement {
 }
 
 const PASSWORD_REQUIREMENTS: PasswordRequirement[] = [
-  { key: 'minLength', test: (pw) => pw.length >= 8 },
-  { key: 'uppercase', test: (pw) => /[A-Z]/.test(pw) },
-  { key: 'lowercase', test: (pw) => /[a-z]/.test(pw) },
-  { key: 'number', test: (pw) => /[0-9]/.test(pw) },
-  { key: 'special', test: (pw) => /[^A-Za-z0-9]/.test(pw) },
+  { key: "minLength", test: (pw) => pw.length >= 8 },
+  { key: "uppercase", test: (pw) => /[A-Z]/.test(pw) },
+  { key: "lowercase", test: (pw) => /[a-z]/.test(pw) },
+  { key: "number", test: (pw) => /[0-9]/.test(pw) },
+  { key: "special", test: (pw) => /[^A-Za-z0-9]/.test(pw) },
 ];
 
-// ─── Component ────────────────────────────────────────────────────────────────
+function ResetPasswordFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex flex-col items-center gap-3 py-10 text-center"
+    >
+      <Loader2
+        className="size-6 animate-spin text-primary motion-reduce:animate-none"
+        aria-hidden="true"
+      />
+      <p className="text-sm text-muted-foreground">Loading password reset&hellip;</p>
+    </div>
+  );
+}
 
-export default function ResetPasswordPage() {
+function ResetPasswordContent() {
   const { t } = useAppTranslation();
   const searchParams = useSearchParams();
-  const token = searchParams?.get('token') ?? '';
+  const token = searchParams?.get("token") ?? "";
 
-  const [pageState, setPageState] = useState<PageState>('form');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pageState, setPageState] = useState<PageState>("form");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitError, setSubmitError] = useState<SubmitError>(null);
@@ -61,299 +93,417 @@ export default function ResetPasswordPage() {
   const errorId = useId();
   const requirementsId = useId();
 
-  // ── Password strength evaluation ─────────────────────────────────────────
   const requirementsMet = useMemo(
-    () => PASSWORD_REQUIREMENTS.map((req) => ({
-      ...req,
-      met: req.test(password),
-    })),
-    [password],
+    () =>
+      PASSWORD_REQUIREMENTS.map((req) => ({
+        ...req,
+        met: req.test(password),
+      })),
+    [password]
   );
 
-  const allRequirementsMet = useMemo(
-    () => requirementsMet.every((r) => r.met),
-    [requirementsMet],
+  const metCount = useMemo(
+    () => requirementsMet.filter((req) => req.met).length,
+    [requirementsMet]
   );
 
-  // ── Form submission ───────────────────────────────────────────────────────
+  const allRequirementsMet = metCount === requirementsMet.length;
+
+  const passwordsMatch =
+    confirmPassword.length > 0 && password === confirmPassword;
+  const passwordsMismatch =
+    confirmPassword.length > 0 && password !== confirmPassword;
+
   const handleSubmit = useCallback(
     async (e: React.FormEvent<HTMLFormElement>) => {
       e.preventDefault();
       setSubmitError(null);
 
-      // Client-side validation
       if (!allRequirementsMet) {
-        setSubmitError('passwordWeak');
+        setSubmitError("passwordWeak");
         passwordInputRef.current?.focus();
         return;
       }
 
       if (password !== confirmPassword) {
-        setSubmitError('passwordMismatch');
+        setSubmitError("passwordMismatch");
         confirmInputRef.current?.focus();
         return;
       }
 
       if (!token) {
-        setSubmitError('tokenInvalid');
+        setSubmitError("tokenInvalid");
         return;
       }
 
       setIsSubmitting(true);
 
       try {
-        const res = await fetch('/api/auth/reset-password', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+        const res = await fetch("/api/auth/reset-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token, password }),
         });
 
         if (res.status === 429) {
-          setSubmitError('tooManyRequests');
+          setSubmitError("tooManyRequests");
           return;
         }
 
         if (res.status === 410) {
-          setSubmitError('tokenExpired');
+          setSubmitError("tokenExpired");
           return;
         }
 
         if (res.status === 400) {
-          setSubmitError('tokenInvalid');
+          setSubmitError("tokenInvalid");
           return;
         }
 
         if (!res.ok) {
-          setSubmitError('generic');
+          setSubmitError("generic");
           return;
         }
 
-        setPageState('success');
+        setPageState("success");
       } catch {
-        setSubmitError('generic');
+        setSubmitError("generic");
       } finally {
         setIsSubmitting(false);
       }
     },
-    [allRequirementsMet, confirmPassword, password, token],
+    [allRequirementsMet, confirmPassword, password, token]
   );
 
-  // ── Success screen ────────────────────────────────────────────────────────
-  if (pageState === 'success') {
+  if (pageState === "success") {
     return (
-      <div className="w-full animate-in fade-in slide-in-from-bottom-4 duration-500">
-        <div className="flex flex-col items-center text-center gap-5">
-          {/* Icon */}
-          <div
-            className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center"
-            aria-hidden="true"
-          >
-            <CheckCircle2 className="w-7 h-7 text-primary" />
-          </div>
+      <div
+        role="status"
+        aria-live="polite"
+        className="w-full text-center animate-in fade-in slide-in-from-bottom-4 duration-500 motion-reduce:animate-none"
+      >
+        <div
+          className={cn(
+            "mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl border shadow-xs ring-4 ring-status-ok-bg/60",
+            STATUS_TONE_BADGE.ok
+          )}
+        >
+          <CheckCircle2 className="size-7" aria-hidden="true" />
+        </div>
 
-          {/* Copy */}
-          <div className="space-y-2">
-            <h1 className="text-2xl font-bold text-foreground tracking-tight">
-              {t('resetPassword.success.title')}
-            </h1>
-            <p className="text-sm text-muted-foreground leading-relaxed max-w-sm">
-              {t('resetPassword.success.description')}
-            </p>
-          </div>
+        <Badge variant="success" className="mb-3">
+          <CheckCircle2 aria-hidden="true" />
+          Password updated
+        </Badge>
 
-          {/* Sign in link */}
+        <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground">
+          {t("resetPassword.success.title")}
+        </h1>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+          {t("resetPassword.success.description")}
+        </p>
+
+        <div className="mt-6">
           <Link
             href={ROUTES.LOGIN}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary/80 transition-colors mt-2"
+            className={buttonVariants({ size: "lg", className: "w-full rounded-xl" })}
           >
-            {t('resetPassword.success.loginLink')}
+            {t("resetPassword.success.loginLink")}
+            <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </div>
       </div>
     );
   }
 
-  // ── Missing token screen ──────────────────────────────────────────────────
   if (!token) {
     return (
-      <div className="w-full animate-in fade-in slide-in-from-bottom-4 duration-500">
-        <div className="flex flex-col items-center text-center gap-5">
-          <div className="space-y-2">
-            <h1 className="text-2xl font-bold text-foreground tracking-tight">
-              {t('resetPassword.errors.tokenInvalid')}
-            </h1>
-          </div>
+      <div className="w-full text-center animate-in fade-in slide-in-from-bottom-4 duration-500 motion-reduce:animate-none">
+        <div
+          className={cn(
+            "mx-auto mb-4 flex size-14 items-center justify-center rounded-2xl border shadow-xs",
+            STATUS_TONE_BADGE.down
+          )}
+        >
+          <XCircle className="size-7" aria-hidden="true" />
+        </div>
 
+        <Badge variant="error" className="mb-3">
+          <XCircle aria-hidden="true" />
+          Invalid link
+        </Badge>
+
+        <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground">
+          Invalid reset link
+        </h1>
+
+        <Alert variant="destructive" className="mt-4 text-left">
+          <XCircle aria-hidden="true" />
+          <AlertDescription>{t("resetPassword.errors.tokenInvalid")}</AlertDescription>
+        </Alert>
+
+        <div className="mt-6 flex flex-col gap-2.5">
           <Link
             href={ROUTES.FORGOT_PASSWORD}
-            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors mt-2"
+            className={buttonVariants({ size: "lg", className: "w-full rounded-xl" })}
           >
-            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-            {t('forgotPassword.title')}
+            {t("forgotPassword.title")}
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
+          <Link
+            href={ROUTES.LOGIN}
+            className={buttonVariants({
+              variant: "ghost",
+              size: "sm",
+              className: "text-muted-foreground hover:text-foreground",
+            })}
+          >
+            <ArrowLeft className="size-3.5" aria-hidden="true" />
+            {t("forgotPassword.backToLogin")}
           </Link>
         </div>
       </div>
     );
   }
 
-  // ── Reset form ────────────────────────────────────────────────────────────
+  const progressPct = Math.round((metCount / requirementsMet.length) * 100);
+
   return (
-    <div className="w-full animate-in fade-in slide-in-from-bottom-4 duration-500">
-      {/* Heading */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-foreground tracking-tight">
-          {t('resetPassword.title')}
+    <div className="w-full animate-in fade-in slide-in-from-bottom-4 duration-500 motion-reduce:animate-none">
+      {/* Header */}
+      <div className="mb-6">
+        <div className="mb-4 flex size-12 items-center justify-center rounded-2xl border border-primary/25 bg-primary/10 text-primary shadow-xs">
+          <ShieldCheck className="size-5" aria-hidden="true" />
+        </div>
+        <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+          {t("resetPassword.title")}
         </h1>
-        <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
-          {t('resetPassword.description')}
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+          {t("resetPassword.description")}
         </p>
       </div>
 
       {/* Form */}
-      <form onSubmit={handleSubmit} noValidate aria-label={t('resetPassword.title')}>
-        <div className="space-y-5">
-          {/* New password field */}
-          <div className="space-y-2">
-            <Label htmlFor={passwordId}>
-              {t('resetPassword.newPasswordLabel')}
-            </Label>
-            <div className="relative">
-              <Input
-                ref={passwordInputRef}
-                id={passwordId}
-                name="password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="new-password"
-                placeholder={t('resetPassword.newPasswordPlaceholder')}
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  if (submitError === 'passwordWeak') setSubmitError(null);
-                }}
-                aria-invalid={submitError === 'passwordWeak' ? true : undefined}
-                aria-describedby={`${requirementsId}${submitError ? ` ${errorId}` : ''}`}
-                disabled={isSubmitting}
-                required
-                className="pr-10"
-              />
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        aria-label={t("resetPassword.title")}
+        className="space-y-5"
+      >
+        {/* New password field */}
+        <div className="space-y-2">
+          <Label htmlFor={passwordId} className="text-xs font-semibold">
+            {t("resetPassword.newPasswordLabel")}
+          </Label>
+          <Input
+            ref={passwordInputRef}
+            id={passwordId}
+            name="password"
+            type={showPassword ? "text" : "password"}
+            autoComplete="new-password"
+            placeholder={t("resetPassword.newPasswordPlaceholder")}
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              if (submitError === "passwordWeak") setSubmitError(null);
+            }}
+            leadingIcon={<Lock />}
+            trailingIcon={
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                tabIndex={-1}
+                className="rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
               >
                 {showPassword ? (
-                  <EyeOff className="w-4 h-4" aria-hidden="true" />
+                  <EyeOff className="size-4" aria-hidden="true" />
                 ) : (
-                  <Eye className="w-4 h-4" aria-hidden="true" />
+                  <Eye className="size-4" aria-hidden="true" />
                 )}
               </button>
-            </div>
+            }
+            invalid={submitError === "passwordWeak"}
+            aria-describedby={`${requirementsId}${submitError ? ` ${errorId}` : ""}`}
+            className="rounded-xl"
+            disabled={isSubmitting}
+            required
+          />
+        </div>
+
+        {/* Live password requirements checklist */}
+        <div className="space-y-3 rounded-xl border border-border bg-muted/30 p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-foreground">
+              Password requirements
+            </span>
+            <Badge
+              variant={allRequirementsMet ? "success" : "neutral"}
+              data-testid="requirements-count"
+            >
+              {allRequirementsMet ? (
+                <Check aria-hidden="true" />
+              ) : (
+                <ShieldCheck aria-hidden="true" />
+              )}
+              {metCount}/{requirementsMet.length} met
+            </Badge>
           </div>
 
-          {/* Password requirements checklist */}
+          <Progress
+            value={progressPct}
+            variant={allRequirementsMet ? "success" : "default"}
+            size="sm"
+            label="Password requirements progress"
+          />
+
           <ul
             id={requirementsId}
-            className="space-y-1.5"
+            className="grid grid-cols-1 gap-1.5 sm:grid-cols-2"
             aria-label="Password requirements"
+            aria-live="polite"
           >
             {requirementsMet.map((req) => (
               <li
                 key={req.key}
-                className={`flex items-center gap-2 text-xs transition-colors ${
-                  req.met ? 'text-primary' : 'text-muted-foreground'
-                }`}
+                data-met={req.met ? "true" : "false"}
+                className={cn(
+                  "flex items-center gap-2 text-xs transition-colors",
+                  req.met
+                    ? "font-medium text-status-ok"
+                    : "text-muted-foreground"
+                )}
               >
                 {req.met ? (
-                  <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span className="flex size-4 shrink-0 items-center justify-center rounded-full border border-status-ok-border bg-status-ok-bg text-status-ok">
+                    <Check className="size-2.5" aria-hidden="true" />
+                  </span>
                 ) : (
-                  <X className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <Circle
+                    className="size-4 shrink-0 text-muted-foreground/50"
+                    aria-hidden="true"
+                  />
                 )}
-                {t(`resetPassword.requirements.${req.key}` as never)}
+                <span>
+                  <span className="sr-only">
+                    {req.met ? "Met: " : "Not met: "}
+                  </span>
+                  {t(`resetPassword.requirements.${req.key}` as never)}
+                </span>
               </li>
             ))}
           </ul>
+        </div>
 
-          {/* Confirm password field */}
-          <div className="space-y-2">
-            <Label htmlFor={confirmId}>
-              {t('resetPassword.confirmPasswordLabel')}
-            </Label>
-            <div className="relative">
-              <Input
-                ref={confirmInputRef}
-                id={confirmId}
-                name="confirmPassword"
-                type={showConfirmPassword ? 'text' : 'password'}
-                autoComplete="new-password"
-                placeholder={t('resetPassword.confirmPasswordPlaceholder')}
-                value={confirmPassword}
-                onChange={(e) => {
-                  setConfirmPassword(e.target.value);
-                  if (submitError === 'passwordMismatch') setSubmitError(null);
-                }}
-                aria-invalid={submitError === 'passwordMismatch' ? true : undefined}
-                aria-describedby={submitError ? errorId : undefined}
-                disabled={isSubmitting}
-                required
-                className="pr-10"
-              />
+        {/* Confirm password field */}
+        <div className="space-y-1.5">
+          <Label htmlFor={confirmId} className="text-xs font-semibold">
+            {t("resetPassword.confirmPasswordLabel")}
+          </Label>
+          <Input
+            ref={confirmInputRef}
+            id={confirmId}
+            name="confirmPassword"
+            type={showConfirmPassword ? "text" : "password"}
+            autoComplete="new-password"
+            placeholder={t("resetPassword.confirmPasswordPlaceholder")}
+            value={confirmPassword}
+            onChange={(e) => {
+              setConfirmPassword(e.target.value);
+              if (submitError === "passwordMismatch") setSubmitError(null);
+            }}
+            leadingIcon={<Lock />}
+            trailingIcon={
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword((prev) => !prev)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                tabIndex={-1}
+                className="rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={
+                  showConfirmPassword
+                    ? "Hide confirm password"
+                    : "Show confirm password"
+                }
+                aria-pressed={showConfirmPassword}
               >
                 {showConfirmPassword ? (
-                  <EyeOff className="w-4 h-4" aria-hidden="true" />
+                  <EyeOff className="size-4" aria-hidden="true" />
                 ) : (
-                  <Eye className="w-4 h-4" aria-hidden="true" />
+                  <Eye className="size-4" aria-hidden="true" />
                 )}
               </button>
-            </div>
-          </div>
-
-          {/* Error message */}
-          {submitError && (
-            <p
-              id={errorId}
-              role="alert"
-              className="text-sm text-destructive"
-            >
-              {t(`resetPassword.errors.${submitError}` as never)}
-            </p>
-          )}
-
-          {/* Submit */}
-          <Button
-            type="submit"
+            }
+            invalid={submitError === "passwordMismatch" || passwordsMismatch}
+            aria-describedby={submitError ? errorId : undefined}
+            className="rounded-xl"
             disabled={isSubmitting}
-            className="w-full h-12"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-                {t('resetPassword.submitting')}
-              </>
-            ) : (
-              t('resetPassword.submit')
-            )}
-          </Button>
+            required
+          />
+          {passwordsMatch ? (
+            <p className="flex items-center gap-1 text-xs font-medium text-status-ok">
+              <Check className="size-3.5" aria-hidden="true" />
+              Passwords match
+            </p>
+          ) : passwordsMismatch ? (
+            <p className="text-xs font-medium text-destructive">
+              {t("resetPassword.errors.passwordMismatch")}
+            </p>
+          ) : null}
         </div>
+
+        {/* Error alert */}
+        {submitError && (
+          <Alert id={errorId} variant="destructive">
+            <AlertCircle aria-hidden="true" />
+            <AlertDescription>
+              <p>{t(`resetPassword.errors.${submitError}` as never)}</p>
+              {(submitError === "tokenExpired" ||
+                submitError === "tokenInvalid") && (
+                <Link
+                  href={ROUTES.FORGOT_PASSWORD}
+                  className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold underline underline-offset-4 hover:opacity-80"
+                >
+                  {t("forgotPassword.title")}
+                  <ArrowRight className="size-3" aria-hidden="true" />
+                </Link>
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {/* Submit */}
+        <Button
+          type="submit"
+          size="lg"
+          loading={isSubmitting}
+          loadingText={t("resetPassword.submitting")}
+          className="w-full rounded-xl"
+        >
+          {t("resetPassword.submit")}
+        </Button>
       </form>
 
       {/* Back to login */}
       <div className="mt-6 text-center">
         <Link
           href={ROUTES.LOGIN}
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+          className={buttonVariants({
+            variant: "ghost",
+            size: "sm",
+            className: "text-muted-foreground hover:text-foreground",
+          })}
         >
-          <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-          {t('forgotPassword.backToLogin')}
+          <ArrowLeft className="size-3.5" aria-hidden="true" />
+          {t("forgotPassword.backToLogin")}
         </Link>
       </div>
     </div>
+  );
+}
+
+export default function ResetPasswordPage() {
+  return (
+    <Suspense fallback={<ResetPasswordFallback />}>
+      <ResetPasswordContent />
+    </Suspense>
   );
 }
