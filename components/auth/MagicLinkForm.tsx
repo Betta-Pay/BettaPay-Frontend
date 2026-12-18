@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { Loader2, Mail, CheckCircle2 } from "lucide-react";
-import { Button } from "@/components/ui";
+import { useId, useState } from "react";
+import { Mail, CheckCircle2 } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle, Button, Input, Label } from "@/components/ui";
 
 type State =
   | { status: "idle" }
@@ -10,24 +10,46 @@ type State =
   | { status: "sent"; email: string; expiresInSeconds: number }
   | { status: "error"; message: string };
 
+type MagicLinkFormProps = {
+  /** Render the email request form expanded on mount (e.g. expired-link recovery). */
+  defaultOpen?: boolean;
+  /** Hide the Cancel toggle when embedded inside a dedicated recovery card. */
+  hideCancel?: boolean;
+  /** Label for the collapsed trigger button. */
+  triggerLabel?: string;
+  /** Label for the form submit CTA button. */
+  submitLabel?: string;
+};
+
 /**
- * "Email me a magic link" option for the login page (issue #466). Sits
- * alongside the password and wallet paths, which are unchanged.
+ * "Email me a magic link" option for the login page (issue #466) and
+ * expired-link recovery flow on `/auth/magic`.
  */
-export function MagicLinkForm() {
-  const [open, setOpen] = useState(false);
+export function MagicLinkForm({
+  defaultOpen = false,
+  hideCancel = false,
+  triggerLabel = "Email me a magic link",
+  submitLabel = "Send link",
+}: MagicLinkFormProps) {
+  const [open, setOpen] = useState(defaultOpen);
   const [email, setEmail] = useState("");
   const [state, setState] = useState<State>({ status: "idle" });
+  const inputId = useId();
+  const errorId = useId();
 
   async function send(e?: React.FormEvent) {
     e?.preventDefault();
-    if (!email.trim()) return;
+    const trimmed = email.trim();
+    if (!trimmed) {
+      setState({ status: "error", message: "Please enter your email address." });
+      return;
+    }
     setState({ status: "sending" });
     try {
       const res = await fetch("/api/auth/magic-link", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim() }),
+        body: JSON.stringify({ email: trimmed }),
       });
       const body = (await res.json().catch(() => ({}))) as {
         error?: string;
@@ -42,7 +64,7 @@ export function MagicLinkForm() {
       }
       setState({
         status: "sent",
-        email: email.trim(),
+        email: trimmed,
         expiresInSeconds: body.expiresInSeconds ?? 900,
       });
     } catch {
@@ -52,88 +74,98 @@ export function MagicLinkForm() {
 
   if (!open) {
     return (
-      <button
+      <Button
         type="button"
+        variant="outline"
         onClick={() => setOpen(true)}
-        className="w-full inline-flex items-center justify-center gap-2 h-11 rounded-xl border border-border bg-card text-sm font-medium text-foreground hover:bg-muted transition-colors"
+        className="w-full rounded-xl"
       >
-        <Mail className="w-4 h-4" aria-hidden="true" />
-        Email me a magic link
-      </button>
+        <Mail className="size-4" aria-hidden="true" />
+        {triggerLabel}
+      </Button>
     );
   }
 
   if (state.status === "sent") {
     const minutes = Math.max(1, Math.round(state.expiresInSeconds / 60));
     return (
-      <div
-        className="rounded-xl border border-border bg-muted/40 p-4 text-sm"
-        role="status"
-        aria-live="polite"
-      >
-        <p className="flex items-center gap-2 font-medium text-foreground">
-          <CheckCircle2 className="w-4 h-4 text-success" aria-hidden="true" />
-          Check your inbox
-        </p>
-        <p className="mt-1 text-muted-foreground">
-          If <span className="font-medium text-foreground">{state.email}</span> has an
-          account, a sign-in link is on its way. It expires in about {minutes} minute
-          {minutes === 1 ? "" : "s"} and can only be used once.
-        </p>
-        <button
-          type="button"
-          onClick={() => setState({ status: "idle" })}
-          className="mt-3 text-xs font-semibold text-primary hover:underline"
-        >
-          Use a different email or resend
-        </button>
-      </div>
+      <Alert variant="success" role="status" aria-live="polite" className="text-left">
+        <CheckCircle2 aria-hidden="true" />
+        <AlertTitle>Check your inbox</AlertTitle>
+        <AlertDescription>
+          <p>
+            If <span className="font-medium text-foreground">{state.email}</span> has an
+            account, a sign-in link is on its way. It expires in about {minutes} minute
+            {minutes === 1 ? "" : "s"} and can only be used once.
+          </p>
+          <button
+            type="button"
+            onClick={() => setState({ status: "idle" })}
+            className="mt-2.5 text-xs font-semibold underline underline-offset-4 hover:opacity-80"
+          >
+            Use a different email or resend
+          </button>
+        </AlertDescription>
+      </Alert>
     );
   }
 
+  const isSending = state.status === "sending";
+  const hasError = state.status === "error";
+
   return (
-    <form onSubmit={send} className="space-y-2">
-      <label htmlFor="magic-link-email" className="text-xs font-medium text-muted-foreground">
-        Email address
-      </label>
-      <input
-        id="magic-link-email"
-        type="email"
-        autoComplete="email"
-        required
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        placeholder="you@company.com"
-        className="w-full h-11 rounded-xl border border-border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      />
+    <form onSubmit={send} noValidate className="space-y-3">
+      <div className="space-y-1.5">
+        <Label htmlFor={inputId} className="text-xs font-semibold text-foreground">
+          Email address
+        </Label>
+        <Input
+          id={inputId}
+          type="email"
+          autoComplete="email"
+          inputMode="email"
+          required
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            if (hasError) setState({ status: "idle" });
+          }}
+          placeholder="you@company.com"
+          leadingIcon={<Mail />}
+          invalid={hasError}
+          aria-describedby={hasError ? errorId : undefined}
+          disabled={isSending}
+          className="rounded-xl"
+        />
+      </div>
       {state.status === "error" && (
-        <p className="text-xs text-destructive" role="alert">
+        <p id={errorId} className="text-xs font-medium text-destructive" role="alert">
           {state.message}
         </p>
       )}
       <div className="flex gap-2">
         <Button
           type="submit"
-          disabled={state.status === "sending"}
-          className="flex-1 h-11 rounded-xl"
+          loading={isSending}
+          loadingText="Sending link…"
+          className="flex-1 rounded-xl"
         >
-          {state.status === "sending" ? (
-            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-          ) : (
-            "Send link"
-          )}
+          {submitLabel}
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            setOpen(false);
-            setState({ status: "idle" });
-          }}
-          className="h-11 rounded-xl"
-        >
-          Cancel
-        </Button>
+        {!hideCancel && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isSending}
+            onClick={() => {
+              setOpen(false);
+              setState({ status: "idle" });
+            }}
+            className="rounded-xl"
+          >
+            Cancel
+          </Button>
+        )}
       </div>
     </form>
   );

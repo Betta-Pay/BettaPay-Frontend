@@ -1,6 +1,10 @@
 import React from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+
+jest.mock("@/components/ui/button", () => jest.requireActual("@/components/ui/button"));
+jest.mock("@/components/ui/input", () => jest.requireActual("@/components/ui/input"));
+
 import RegisterPage from "../page";
 
 const mockPush = jest.fn();
@@ -28,6 +32,7 @@ async function fillAndSubmit() {
   await user.type(screen.getByLabelText("Email address"), " ada@example.com ");
   await user.type(screen.getByLabelText("Password"), "correct-horse");
   await user.type(screen.getByLabelText("Confirm Password"), "correct-horse");
+  await user.click(screen.getByRole("checkbox", { name: /Terms of Service/i }));
   await user.click(screen.getByRole("button", { name: /Create Account/ }));
 }
 
@@ -106,5 +111,96 @@ describe("RegisterPage (issue #1128)", () => {
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/auth/login"));
     expect(mockNotify.error).toHaveBeenCalled();
+  });
+});
+
+describe("RegisterPage layout, strength meter, and selectors", () => {
+  it("updates the password strength indicator as password complexity increases", async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    const passwordInput = screen.getByLabelText("Password");
+    expect(screen.getByTestId("password-strength-label")).toHaveTextContent("Enter password");
+
+    await user.type(passwordInput, "abc");
+    expect(screen.getByTestId("password-strength-label")).toHaveTextContent("Weak");
+
+    await user.clear(passwordInput);
+    await user.type(passwordInput, "abcdefgh");
+    expect(screen.getByTestId("password-strength-label")).toHaveTextContent("Weak");
+
+    await user.type(passwordInput, "A1");
+    expect(screen.getByTestId("password-strength-label")).toHaveTextContent("Good");
+
+    await user.type(passwordInput, "!");
+    expect(screen.getByTestId("password-strength-label")).toHaveTextContent("Strong");
+  });
+
+  it("blocks submission when terms are not accepted and surfaces inline validation", async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    await user.type(screen.getByLabelText("Full Name"), "Ada Lovelace");
+    await user.type(screen.getByLabelText("Email address"), "ada@example.com");
+    await user.type(screen.getByLabelText("Password"), "StrongPass1!");
+    await user.type(screen.getByLabelText("Confirm Password"), "StrongPass1!");
+    await user.click(screen.getByRole("button", { name: /Create Account/ }));
+
+    expect(
+      await screen.findByText(/You must agree to the Terms of Service and Privacy Policy/i),
+    ).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("includes optional business profile and country selections in registration payload", async () => {
+    const user = userEvent.setup();
+    fetchMock
+      .mockResolvedValueOnce(json(201, { data: { token: REAL_JWT } }))
+      .mockResolvedValueOnce(json(200, { ok: true }));
+
+    render(<RegisterPage />);
+
+    await user.type(screen.getByLabelText("Full Name"), "Ada Lovelace");
+    await user.type(screen.getByLabelText("Email address"), "ada@example.com");
+    await user.type(screen.getByLabelText("Business Name"), "Analytical Engines Ltd");
+
+    await user.click(screen.getByRole("combobox", { name: "Business Type" }));
+    await user.click(await screen.findByRole("option", { name: "Corporation" }));
+
+    await user.click(screen.getByRole("combobox", { name: "Country" }));
+    await user.click(await screen.findByRole("option", { name: "Kenya" }));
+
+    await user.type(screen.getByLabelText("Password"), "StrongPass1!");
+    await user.type(screen.getByLabelText("Confirm Password"), "StrongPass1!");
+    await user.click(screen.getByRole("checkbox", { name: /Terms of Service/i }));
+    await user.click(screen.getByRole("button", { name: /Create Account/ }));
+
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
+    const [[, registerInit]] = callsTo("/api/auth/register");
+    expect(JSON.parse(registerInit.body)).toEqual({
+      name: "Ada Lovelace",
+      email: "ada@example.com",
+      password: "StrongPass1!",
+      businessName: "Analytical Engines Ltd",
+      businessType: "corporation",
+      country: "Kenya",
+    });
+  });
+
+  it("toggles password visibility for both password inputs", async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    const passwordInput = screen.getByLabelText("Password");
+    const confirmInput = screen.getByLabelText("Confirm Password");
+
+    expect(passwordInput).toHaveAttribute("type", "password");
+    expect(confirmInput).toHaveAttribute("type", "password");
+
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+    await user.click(screen.getByRole("button", { name: "Show confirm password" }));
+
+    expect(passwordInput).toHaveAttribute("type", "text");
+    expect(confirmInput).toHaveAttribute("type", "text");
   });
 });
