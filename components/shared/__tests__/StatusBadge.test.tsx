@@ -34,10 +34,20 @@ describe('StatusBadge', () => {
     expect(screen.getByText('Processing').closest('span')).toHaveClass('text-status-info');
   });
 
-  it('spins the icon while processing', () => {
+  it('spins the icon while processing and respects reduced motion', () => {
     const { container } = render(<StatusBadge status={PAYMENT_STATUS.PROCESSING} />);
 
-    expect(container.querySelector('svg')).toHaveClass('animate-spin');
+    expect(container.querySelector('svg')).toHaveClass('animate-spin', 'motion-reduce:animate-none');
+  });
+
+  it('renders an expired badge with neutral status tokens', () => {
+    render(<StatusBadge status={PAYMENT_STATUS.EXPIRED} />);
+
+    expect(screen.getByText('Expired').closest('span')).toHaveClass(
+      'bg-status-neutral-bg',
+      'text-status-neutral',
+      'border-status-neutral-border'
+    );
   });
 
   it('renders a failed badge with the failed label and destructive styling', () => {
