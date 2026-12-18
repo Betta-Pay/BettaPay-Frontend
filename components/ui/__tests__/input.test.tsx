@@ -55,4 +55,27 @@ describe('Input', () => {
 
     expect(screen.getByLabelText(/name/i)).toHaveClass('custom-input');
   });
+
+  it('supports numeric monospace styling and invalid prop', () => {
+    render(<Input aria-label="Amount" numeric invalid inputSize="lg" />);
+
+    const input = screen.getByLabelText(/amount/i);
+    expect(input).toHaveClass('font-mono', 'tabular-nums', 'h-12', 'border-input');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('renders leading and trailing adornments with appropriate padding', () => {
+    render(
+      <Input
+        aria-label="Search"
+        leadingIcon={<span data-testid="lead-icon">$</span>}
+        trailingIcon={<span data-testid="trail-icon">USDC</span>}
+      />
+    );
+
+    const input = screen.getByLabelText(/search/i);
+    expect(screen.getByTestId('lead-icon')).toBeInTheDocument();
+    expect(screen.getByTestId('trail-icon')).toBeInTheDocument();
+    expect(input).toHaveClass('ps-10', 'pe-10');
+  });
 });

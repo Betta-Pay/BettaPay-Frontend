@@ -162,4 +162,25 @@ describe("DropdownMenu URL state (issue #759)", () => {
     expect(onOpenChange).toHaveBeenCalledWith(true, expect.anything());
     await waitFor(() => expect(window.location.search).toBe("?menu=open"));
   });
+
+  it("applies consistent elevation, padding, and keyboard highlight tokens", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<button type="button">Actions</button>} />
+        <DropdownMenuContent>
+          <DropdownMenuItem>Edit link</DropdownMenuItem>
+          <DropdownMenuItem variant="destructive">Delete</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+
+    await user.click(screen.getByRole("button", { name: "Actions" }));
+
+    const item = await screen.findByText("Edit link");
+    const content = item.closest('[data-slot="dropdown-menu-content"]');
+    expect(content).toHaveClass("shadow-dropdown", "p-1.5", "border-border");
+    expect(item).toHaveClass("data-[highlighted]:bg-accent", "focus:bg-accent");
+  });
 });

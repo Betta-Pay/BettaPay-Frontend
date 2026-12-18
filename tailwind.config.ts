@@ -22,6 +22,7 @@ const config: Config = {
         },
         primary: {
           DEFAULT: "var(--primary)",
+          hover: "var(--primary-hover)",
           foreground: "var(--primary-foreground)",
         },
         secondary: {
@@ -113,11 +114,16 @@ const config: Config = {
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
       },
+      ringWidth: {
+        "3": "3px",
+      },
       boxShadow: {
+        xs: "var(--shadow-xs)",
         card: "var(--shadow-card)",
         "card-hover": "var(--shadow-card-hover)",
         button: "var(--shadow-button)",
         dropdown: "var(--shadow-dropdown)",
+        popover: "var(--shadow-dropdown)",
         glow: "var(--shadow-glow)",
         "glow-hover": "var(--shadow-glow-hover)",
         "nav-bottom": "var(--shadow-nav-bottom)",
