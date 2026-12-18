@@ -13,6 +13,21 @@
 
 export type StatusTone = "ok" | "warn" | "down" | "info" | "progress" | "neutral";
 
+/**
+ * Semantic status variants accepted by UI primitives (`Badge`, `Alert`, etc.).
+ * Every variant maps onto one of the six audited `StatusTone` tokens so light
+ * and dark themes share verified WCAG AA foreground/background/border pairs.
+ */
+export type StatusVariant =
+  | "success"
+  | "warning"
+  | "error"
+  | "destructive"
+  | "info"
+  | "pending"
+  | "progress"
+  | "neutral";
+
 /** The tone names, in the order the audit table reports them. */
 export const STATUS_TONES: StatusTone[] = [
   "ok",
@@ -22,6 +37,18 @@ export const STATUS_TONES: StatusTone[] = [
   "progress",
   "neutral",
 ];
+
+/** Canonical mapping from UI status variants to audited `StatusTone` keys. */
+export const STATUS_VARIANT_TONE: Record<StatusVariant, StatusTone> = {
+  success: "ok",
+  warning: "warn",
+  pending: "warn",
+  error: "down",
+  destructive: "down",
+  info: "info",
+  progress: "progress",
+  neutral: "neutral",
+};
 
 /**
  * Tailwind classes for a filled status badge (background + text + border).
@@ -35,6 +62,32 @@ export const STATUS_TONE_BADGE: Record<StatusTone, string> = {
   progress: "bg-status-progress-bg text-status-progress border-status-progress-border",
   neutral: "bg-status-neutral-bg text-status-neutral border-status-neutral-border",
 };
+
+/** Tailwind classes for a semantic alert surface (background + text + border). */
+export const STATUS_TONE_ALERT: Record<StatusTone, string> = STATUS_TONE_BADGE;
+
+/** Semantic status variant classes backed by `--status-*` CSS variables. */
+export const STATUS_VARIANT_CLASSES: Record<StatusVariant, string> = {
+  success: STATUS_TONE_BADGE.ok,
+  warning: STATUS_TONE_BADGE.warn,
+  pending: STATUS_TONE_BADGE.warn,
+  error: STATUS_TONE_BADGE.down,
+  destructive: STATUS_TONE_BADGE.down,
+  info: STATUS_TONE_BADGE.info,
+  progress: STATUS_TONE_BADGE.progress,
+  neutral: STATUS_TONE_BADGE.neutral,
+};
+
+/** Resolve any `StatusVariant` or `StatusTone` string onto a canonical `StatusTone`. */
+export function resolveStatusTone(variant: string): StatusTone {
+  if ((STATUS_TONES as string[]).includes(variant)) {
+    return variant as StatusTone;
+  }
+  if (variant in STATUS_VARIANT_TONE) {
+    return STATUS_VARIANT_TONE[variant as StatusVariant];
+  }
+  return "neutral";
+}
 
 /** Text-only colour, for labels sitting directly on a card background. */
 export const STATUS_TONE_TEXT: Record<StatusTone, string> = {
