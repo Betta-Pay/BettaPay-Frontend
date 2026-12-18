@@ -59,56 +59,83 @@ export const MobileBottomNav = ({ onMoreClick }: MobileBottomNavProps) => {
   return (
     <nav
       aria-label={t('navigation.mobileNavAriaLabel', { defaultValue: 'Mobile primary navigation' })}
-      className="fixed bottom-0 md:hidden left-0 right-0 z-40 bg-card border-t border-border px-2 pt-2 flex items-center justify-around shadow-nav-bottom"
-      // iOS safe-area: ensure content not clipped behind home indicator. Use env(safe-area-inset-bottom).
-      style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
+      className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-card/95 backdrop-blur-md border-t border-border pb-safe shadow-nav-bottom"
     >
-      {mobileNavItems.map((item) => {
-        const isActive = pathname === item.href || (pathname ?? '').startsWith(item.href + '/');
-        const Icon = item.icon as unknown as React.ComponentType<{ className?: string }>;
-        // `NavItem.labelKey` is a plain string, so it needs the translation-key cast.
-        const label = item.labelKey
-          ? (t(item.labelKey as Parameters<typeof t>[0], { defaultValue: item.label }) as string)
-          : item.label;
+      <div className="flex items-stretch justify-around gap-0.5 px-1.5 py-1.5">
+        {mobileNavItems.map((item) => {
+          const isActive = pathname === item.href || (pathname ?? '').startsWith(item.href + '/');
+          const Icon = item.icon as unknown as React.ComponentType<{ className?: string }>;
+          // `NavItem.labelKey` is a plain string, so it needs the translation-key cast.
+          const label = item.labelKey
+            ? (t(item.labelKey as Parameters<typeof t>[0], { defaultValue: item.label }) as string)
+            : item.label;
 
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-current={isActive ? 'page' : undefined}
-            aria-label={label}
-            aria-controls="main-content"
-            className={cn(
-              // transition-colors: only animate color/background, not layout properties.
-              // motion-reduce:transition-none: fully suppress transition for users who
-              // prefer reduced motion — active state becomes an instant swap.
-              "flex flex-col items-center justify-center w-[68px] gap-1 py-1.5 rounded-lg transition-colors motion-reduce:transition-none",
-              isActive
-                ? "text-primary bg-primary/10"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            )}
-          >
-            <Icon className={cn("w-5 h-5", isActive ? "text-primary" : "text-muted-foreground")} aria-hidden="true" />
-            <span className="text-[10px] font-medium tracking-tight">{label}</span>
-          </Link>
-        );
-      })}
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={isActive ? 'page' : undefined}
+              aria-label={label}
+              aria-controls="main-content"
+              className={cn(
+                // transition-colors: only animate color/background, not layout properties.
+                // motion-reduce:transition-none: fully suppress transition for users who
+                // prefer reduced motion — active state becomes an instant swap.
+                "group flex-1 min-w-[44px] min-h-[44px] flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-xl transition-colors motion-reduce:transition-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                isActive
+                  ? "text-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <span
+                className={cn(
+                  "flex items-center justify-center px-3 py-1 rounded-full transition-colors motion-reduce:transition-none",
+                  isActive
+                    ? "bg-primary text-primary-foreground shadow-xs"
+                    : "group-hover:bg-muted"
+                )}
+              >
+                <Icon
+                  className={cn(
+                    "w-4 h-4 shrink-0",
+                    isActive ? "text-primary-foreground" : "text-muted-foreground group-hover:text-foreground"
+                  )}
+                  aria-hidden="true"
+                />
+              </span>
+              <span
+                className={cn(
+                  "text-[10px] leading-tight text-center tracking-tight",
+                  isActive
+                    ? "font-semibold text-foreground"
+                    : "font-medium text-muted-foreground group-hover:text-foreground"
+                )}
+              >
+                {label}
+              </span>
+            </Link>
+          );
+        })}
 
-      <button
-        type="button"
-        onClick={onMoreClick}
-        aria-label={t('navigation.moreOptions', { defaultValue: 'More navigation options' })}
-        aria-expanded={false}
-        aria-controls="mobile-nav"
-        className={cn(
-          "flex flex-col items-center justify-center w-[68px] gap-1 py-1.5 rounded-lg transition-colors motion-reduce:transition-none text-muted-foreground hover:bg-muted hover:text-foreground"
-        )}
-      >
-        <Menu className="w-5 h-5 text-muted-foreground" aria-hidden="true" />
-        <span className="text-[10px] font-medium tracking-tight">
-          {t('navigation.more', { defaultValue: 'More' })}
-        </span>
-      </button>
+        <button
+          type="button"
+          onClick={onMoreClick}
+          aria-label={t('navigation.moreOptions', { defaultValue: 'More navigation options' })}
+          aria-expanded={false}
+          aria-controls="mobile-nav"
+          className="group flex-1 min-w-[44px] min-h-[44px] flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-xl transition-colors motion-reduce:transition-none text-muted-foreground hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        >
+          <span className="flex items-center justify-center px-3 py-1 rounded-full transition-colors motion-reduce:transition-none group-hover:bg-muted">
+            <Menu
+              className="w-4 h-4 shrink-0 text-muted-foreground group-hover:text-foreground"
+              aria-hidden="true"
+            />
+          </span>
+          <span className="text-[10px] font-medium leading-tight text-center tracking-tight text-muted-foreground group-hover:text-foreground">
+            {t('navigation.more', { defaultValue: 'More' })}
+          </span>
+        </button>
+      </div>
     </nav>
   );
 };
