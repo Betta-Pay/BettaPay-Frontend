@@ -202,6 +202,23 @@ describe("CopyAddress — default variant", () => {
     fireEvent.keyDown(trigger, { key: " " });
     await waitFor(() => expect(mockWriteText).toHaveBeenCalledWith(FULL_ADDRESS));
   });
+
+  it("displays an accessible copied state badge without unmounting the monospace address", async () => {
+    const { container } = renderDefault();
+    const trigger = screen.getByRole("button");
+    fireEvent.click(trigger);
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-slot="copy-address-badge"]')).toHaveTextContent(
+        "Copied"
+      );
+    });
+
+    const monoSpan = container.querySelector("span.font-mono");
+    expect(monoSpan).toHaveClass("tabular-nums");
+    expect(monoSpan).toHaveClass("whitespace-nowrap");
+    expect(screen.getByRole("status")).toHaveTextContent("Copied to clipboard");
+  });
 });
 
 // ---------------------------------------------------------------------------
