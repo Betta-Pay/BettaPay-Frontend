@@ -72,4 +72,33 @@ describe('SessionTimeoutModal Component', () => {
     await user.click(screen.getByRole('button', { name: /Logout/i }));
     expect(handleLogout).toHaveBeenCalledTimes(1);
   });
+
+  it('exposes alertdialog and timer roles and supports password visibility and form submit in final minute', async () => {
+    const user = userEvent.setup();
+    const handleExtend = jest.fn();
+
+    render(
+      <SessionTimeoutModal
+        open={true}
+        secondsRemaining={30}
+        totalSeconds={300}
+        onExtend={handleExtend}
+        onLogout={jest.fn()}
+      />
+    );
+
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByRole('timer', { name: /0:30 remaining before automatic logout/i })).toBeInTheDocument();
+    expect(screen.getByText('Final minute')).toBeInTheDocument();
+
+    const passwordInput = screen.getByPlaceholderText(/Enter password to verify/i);
+    expect(passwordInput).toHaveAttribute('type', 'password');
+
+    await user.click(screen.getByRole('button', { name: /show password/i }));
+    expect(passwordInput).toHaveAttribute('type', 'text');
+
+    await user.click(screen.getByRole('button', { name: /Re-authenticate & Stay Logged In/i }));
+    expect(handleExtend).toHaveBeenCalledTimes(1);
+  });
 });
