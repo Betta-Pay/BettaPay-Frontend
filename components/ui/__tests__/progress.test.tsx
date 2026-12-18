@@ -28,4 +28,24 @@ describe("Progress component", () => {
     expect(progress).toHaveAttribute("aria-valuenow", "0")
     expect(progress.querySelector("div")).toHaveStyle("transform: translateX(-100%)")
   })
+
+  it("handles non-finite values and supports semantic variants and sizes", () => {
+    render(
+      <Progress
+        value={Number.NaN}
+        size="lg"
+        variant="success"
+        label="Verification progress"
+      />
+    )
+
+    const progress = screen.getByRole("progressbar")
+    expect(progress).toHaveAttribute("aria-valuenow", "0")
+    expect(progress.className).toContain("h-3")
+
+    const innerBar = progress.querySelector("div")
+    expect(innerBar).toHaveStyle("transform: translateX(-100%)")
+    expect(innerBar?.className).toContain("bg-status-ok")
+    expect(innerBar?.className).toContain("motion-reduce:transition-none")
+  })
 })
