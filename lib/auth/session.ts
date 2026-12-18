@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server';
 import type { User, Role } from '@/lib/types';
 import { stripLocalePrefix } from '@/lib/i18n/locales';
+import { isJwtExpiredOrInvalid } from '@/lib/utils/jwt';
 
 /**
  * Single source of truth for BettaPay session cookie contract.
@@ -43,14 +44,14 @@ export function getSessionFromCookies(
   const token = cookies.get(AUTH_TOKEN_COOKIE)?.value ?? null;
   const rawRole = cookies.get(USER_ROLE_COOKIE)?.value ?? null;
   const role = normalizeRole(rawRole);
-  const isAuthenticated = Boolean(token && token.trim().length > 0);
+  const isAuthenticated = !isJwtExpiredOrInvalid(token);
   // User not decoded here — hydrate via GET /api/auth/session in the hook
   return { user: null, token: isAuthenticated ? token : null, role, isAuthenticated };
 }
 
 /** Guard used by middleware and hooks — same predicate. */
 export function isSessionValid(session: Session): boolean {
-  return session.isAuthenticated && Boolean(session.token);
+  return session.isAuthenticated && !isJwtExpiredOrInvalid(session.token);
 }
 
 /** Route classification shared by middleware and client flash guard. */
@@ -112,6 +113,31 @@ export interface PersistedAuthState {
 }
 
 /**
+ * Safely extract an exact cookie value from a cookie string (`document.cookie`).
+ * Avoids false-positive substring matches when cookie names or values share substrings.
+ */
+export function getCookieValue(cookieString: string | undefined | null, cookieName: string): string | null {
+  if (!cookieString || typeof cookieString !== 'string') return null;
+  const pairs = cookieString.split(';');
+  for (const pair of pairs) {
+    const trimmed = pair.trim();
+    if (!trimmed) continue;
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    const val = trimmed.slice(eqIdx + 1).trim();
+    if (key === cookieName) {
+      try {
+        return decodeURIComponent(val);
+      } catch {
+        return val;
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * Single source of truth for checking onboarding completion status across client surfaces.
  * Reads consolidated key `bp_onboarded` from localStorage or `merchant_onboarded` cookie.
  */
@@ -122,10 +148,8 @@ export function isOnboardingCompleted(): boolean {
     const legacyVal = localStorage.getItem('onboardingCompleted');
     if (lsVal === 'true' || legacyVal === 'true') return true;
 
-    if (document.cookie.includes(`${MERCHANT_ONBOARDED_COOKIE}=true`)) {
-      return true;
-    }
-    return false;
+    const cookieVal = getCookieValue(document.cookie, MERCHANT_ONBOARDED_COOKIE);
+    return cookieVal === 'true';
   } catch {
     return false;
   }
@@ -138,19 +162,12 @@ export function isOnboardingCompleted(): boolean {
 export function setOnboardingCompleted(completed: boolean): void {
   if (typeof window === 'undefined') return;
   try {
-    if (completed) {
-      localStorage.setItem('bp_onboarded', 'true');
-      localStorage.removeItem('onboardingCompleted');
-      const secureFlag = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-      document.cookie = `${MERCHANT_ONBOARDED_COOKIE}=true; Path=/; SameSite=Lax; Max-Age=86400${secureFlag}`;
-    } else {
-      localStorage.setItem('bp_onboarded', 'false');
-      localStorage.removeItem('onboardingCompleted');
-      const secureFlag = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-      document.cookie = `${MERCHANT_ONBOARDED_COOKIE}=false; Path=/; SameSite=Lax; Max-Age=86400${secureFlag}`;
-    }
+    const value = completed ? 'true' : 'false';
+    localStorage.setItem('bp_onboarded', value);
+    localStorage.removeItem('onboardingCompleted');
+    const secureFlag = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+    document.cookie = `${MERCHANT_ONBOARDED_COOKIE}=${value}; Path=/; SameSite=Lax; Max-Age=86400${secureFlag}`;
   } catch {
     // localStorage / cookie access error fallback
   }
 }
-

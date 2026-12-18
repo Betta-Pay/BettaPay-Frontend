@@ -31,6 +31,12 @@ function renderPanel(instance: I18nType) {
 }
 
 describe("TranslationCoveragePanel (dev-only)", () => {
+  const originalNodeEnv = process.env.NODE_ENV;
+
+  afterEach(() => {
+    (process.env as Record<string, string | undefined>).NODE_ENV = originalNodeEnv;
+  });
+
   it("reveals keys missing from the active locale with the English fallback", async () => {
     const instance = await makeInstance("fr");
     renderPanel(instance);
@@ -52,5 +58,24 @@ describe("TranslationCoveragePanel (dev-only)", () => {
 
     expect(screen.getByTestId("i18n-missing-count")).toHaveTextContent("0 missing");
     expect(screen.getByText(/All keys translated/i)).toBeInTheDocument();
+  });
+
+  it("closes when Escape is pressed or the close button is clicked", async () => {
+    const instance = await makeInstance("fr");
+    renderPanel(instance);
+
+    fireEvent.click(screen.getByRole("button", { name: /i18n/i }));
+    expect(screen.getByRole("region", { name: "Translation coverage" })).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Translation coverage" })).not.toBeInTheDocument();
+  });
+
+  it("renders nothing in production builds", async () => {
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    const instance = await makeInstance("fr");
+    const { container } = renderPanel(instance);
+
+    expect(container).toBeEmptyDOMElement();
   });
 });

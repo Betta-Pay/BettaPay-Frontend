@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
+import { DM_Sans, Fraunces } from "next/font/google";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "@/components/ui";
 import { ConditionalAppProviders } from "@/components/providers/ConditionalAppProviders";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { SITE_URL } from "@/lib/config";
-import { defaultLocale, getLocaleDirection, isSupportedLocale } from "@/lib/i18n/locales";
+import { getLocaleDirection, isSupportedLocale } from "@/lib/i18n/locales";
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { I18nProvider } from '@/components/i18n/I18nProvider';
 import { TranslationCoveragePanel } from '@/components/i18n/TranslationCoveragePanel';
@@ -20,6 +21,18 @@ import {
 
 
 
+
+const dmSans = DM_Sans({
+  subsets: ["latin"],
+  variable: "--font-body",
+  display: "swap",
+});
+
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  variable: "--font-heading",
+  display: "swap",
+});
 
 export function generateMetadata(): Metadata {
   return {
@@ -50,11 +63,9 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Issue #744: seed the document direction from the default locale for SSR.
   // The active locale is persisted in localStorage (client-only), so
   // `I18nProvider`/`LanguageSelector` re-sync `dir` after mount / on change;
   // `suppressHydrationWarning` covers the SSR->client transition for RTL.
-  const documentDirection = getLocaleDirection(defaultLocale);
   // CSRF cookie is now seeded in `middleware.ts` via `ensureCsrfCookieInMiddleware`
   // (using NextResponse.cookies.set, which is allowed in middleware). The
   // previous `await ensureCsrfCookie()` call here triggered
@@ -72,6 +83,9 @@ export default async function RootLayout({
   const cookieStore = await cookies();
   const rawLocale = cookieStore.get('NEXT_LOCALE')?.value;
   const htmlLang = rawLocale && isSupportedLocale(rawLocale) ? rawLocale : 'en';
+  // Issue #1140: derive `dir` from the same request locale as `lang`. Using the
+  // default locale forced `dir="ltr"` on every page, including RTL locales.
+  const documentDirection = getLocaleDirection(htmlLang);
 
   const inner = (
     <I18nProvider>
@@ -80,17 +94,29 @@ export default async function RootLayout({
         <Toaster />
         <div id="announcer" aria-live="polite" aria-atomic="true" className="sr-only" />
       </ThemeProvider>
-      <TranslationCoveragePanel />
+      {/* Issue #1140: the i18n debug widget is development-only. */}
+      {process.env.NODE_ENV !== "production" ? <TranslationCoveragePanel /> : null}
     </I18nProvider>
   );
 
   return (
-    <html lang={htmlLang} dir={documentDirection} suppressHydrationWarning className={cn("font-sans antialiased")}>
-      <body className="min-h-screen bg-background text-foreground">
+    <html
+      lang={htmlLang}
+      dir={documentDirection}
+      suppressHydrationWarning
+      className={cn(dmSans.variable, fraunces.variable, "font-sans antialiased")}
+    >
+      <body
+        className={cn(
+          dmSans.variable,
+          fraunces.variable,
+          "min-h-screen bg-background font-sans text-foreground"
+        )}
+      >
         <RouteProgress />
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 rounded-md bg-background px-4 py-2 text-sm font-medium text-foreground shadow-md ring-2 ring-ring"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[110] focus:inline-flex focus:min-h-[44px] focus:items-center focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-primary-foreground focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-foreground focus:ring-offset-2 focus:ring-offset-background"
         >
           Skip to main content
         </a>

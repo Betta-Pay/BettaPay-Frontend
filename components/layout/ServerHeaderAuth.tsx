@@ -13,11 +13,20 @@ import { getSessionFromCookies } from '@/lib/auth/session';
  * opts those routes into dynamic rendering; that is the cost of rendering the
  * correct nav in the first byte.
  */
-export function ServerHeaderAuth({ children }: { children: React.ReactNode }) {
+export interface ServerHeaderAuthProps {
+  children: React.ReactNode;
+}
+
+export function ServerHeaderAuth({ children }: ServerHeaderAuthProps) {
   const session = getSessionFromCookies(cookies());
 
   return (
-    <HeaderAuthProvider value={{ isAuthenticated: session.isAuthenticated, role: session.role }}>
+    <HeaderAuthProvider
+      value={{
+        isAuthenticated: session.isAuthenticated,
+        role: session.isAuthenticated ? session.role : null,
+      }}
+    >
       {children}
     </HeaderAuthProvider>
   );

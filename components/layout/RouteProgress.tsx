@@ -30,14 +30,15 @@ import { createPortal } from "react-dom";
  */
 
 const STARTED_MS = 200;
-const INCHING_MS = 2000;
-const DONE_MS = 400;
+const INCHING_MS = 2400;
+const DONE_MS = 500;
+
+type Phase = "idle" | "started" | "inching" | "done";
 
 export default function RouteProgress() {
   const pathname = usePathname();
-  const [phase, setPhase] = useState<"idle" | "started" | "inching" | "done">(
-    "idle"
-  );
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [startedReady, setStartedReady] = useState(false);
   // Skip the mount-time effect run — the initial route already rendered via
   // SSR/loading, so animating a bar there would flash on every hydration.
   const mounted = useRef(false);
@@ -49,27 +50,45 @@ export default function RouteProgress() {
       mounted.current = true;
       return;
     }
-    // A new route while running: restart from "started".
+
+    // A new route while running: reset to 0% first, then ramp on next frame so
+    // the CSS width transition animates smoothly from the leading edge.
     setPhase("started");
-    const t1 = setTimeout(() => setPhase("inching"), STARTED_MS + INCHING_MS);
-    const t2 = setTimeout(() => setPhase("done"), STARTED_MS + INCHING_MS + DONE_MS);
+    setStartedReady(false);
+
+    let rafId = 0;
+    if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+      rafId = window.requestAnimationFrame(() => setStartedReady(true));
+    } else {
+      setStartedReady(true);
+    }
+
+    const t1 = setTimeout(() => setPhase("inching"), STARTED_MS);
+    const t2 = setTimeout(() => setPhase("done"), STARTED_MS + INCHING_MS);
+    const t3 = setTimeout(() => setPhase("idle"), STARTED_MS + INCHING_MS + DONE_MS);
+
     return () => {
+      if (rafId && typeof window !== "undefined" && typeof window.cancelAnimationFrame === "function") {
+        window.cancelAnimationFrame(rafId);
+      }
       clearTimeout(t1);
       clearTimeout(t2);
+      clearTimeout(t3);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
   // "idle" renders nothing at all — not even the container — so the bar can
   // never affect layout or paint while no navigation is in flight.
-  if (phase === "idle") return null;
+  if (phase === "idle" || typeof document === "undefined") return null;
 
   const width =
     phase === "done"
       ? 100
-      : phase === "started"
-      ? 80
-      : 15;
+      : phase === "inching"
+      ? 85
+      : startedReady
+      ? 35
+      : 0;
 
   return createPortal(
     <div
@@ -79,12 +98,13 @@ export default function RouteProgress() {
       className="fixed inset-x-0 top-0 z-[100] h-0.5 pointer-events-none"
     >
       <div
-        className={
-          phase === "inching"
-            ? "h-full bg-primary transition-all duration-[2000ms] ease-in-out will-change-transform"
-            : "h-full bg-primary transition-all duration-200 ease-out will-change-transform"
-        }
-        style={{ width: `${width}%`, opacity: phase === "done" ? 0 : 1 }}
+        className="h-full bg-primary shadow-[0_0_8px_var(--ring)] transition-[width,opacity] ease-out motion-reduce:transition-none"
+        style={{
+          width: `${width}%`,
+          opacity: phase === "done" ? 0 : 1,
+          transitionDuration:
+            phase === "inching" ? "2400ms" : phase === "done" ? "300ms" : "200ms",
+        }}
       />
     </div>,
     document.body

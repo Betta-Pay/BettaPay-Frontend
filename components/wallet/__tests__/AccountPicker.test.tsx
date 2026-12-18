@@ -3,11 +3,11 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AccountPicker } from '../AccountPicker';
 
-// Valid G... public keys (56 chars, base32 alphabet) — AccountPicker drops anything else.
+// Valid checksummed public keys for testing
 const ACCOUNTS = [
-  `GA${'A'.repeat(54)}`,
-  `GB${'B'.repeat(54)}`,
-  `GC${'C'.repeat(54)}`,
+  'GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR',
+  'GCATS5YOVB6ROX2WUNKGNQ2MP3GMXDMKSG2O4N5CLX3A6W4PZGZZI55U',
+  'GDWUSKGGFDI4FRXK5EBTRECZSVQSSWJHHJOGH6JWG3AUMFFMQ435DIAG',
 ];
 
 const mockSelectAccount = jest.fn();

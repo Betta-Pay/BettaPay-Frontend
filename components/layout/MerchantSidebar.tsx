@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { merchantNavItems } from "@/lib/navigation/merchantNav";
+import { stripLocalePrefix } from "@/lib/i18n/locales";
 import { ROUTES } from "@/lib/navigation/routes";
 import { useAuthStore } from "@/lib/store/authStore";
 import Image from "next/image";
@@ -37,7 +38,8 @@ const KYB_STATUS_LABEL: Record<string, { label: string; color: string }> = {
 };
 
 export const MerchantSidebar = () => {
-  const pathname = usePathname();
+  const rawPathname = usePathname();
+  const pathname = stripLocalePrefix(rawPathname ?? "");
   const user = useAuthStore((s) => s.user);
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn);
 
@@ -45,7 +47,8 @@ export const MerchantSidebar = () => {
   const initials = businessName ? getInitials(businessName) : "MC";
   const displayName = businessName || "Merchant Corp";
   const kyb = KYB_STATUS_LABEL[user?.kybStatus ?? "none"] ?? KYB_STATUS_LABEL.none;
-  const showVerified = user?.kybStatus === "approved" || !isLoggedIn;
+  const isVerified = user?.kybStatus === "approved";
+  const showVerified = Boolean(isLoggedIn && isVerified);
 
   const [collapsed, setCollapsed] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -168,7 +171,7 @@ export const MerchantSidebar = () => {
           {merchantNavItems.map((item) => {
             const isActive =
               pathname === item.href ||
-              (pathname ?? "").startsWith(item.href + "/");
+              pathname.startsWith(item.href + "/");
             const Icon = item.icon as unknown as React.ComponentType<{
               className?: string;
             }>;
@@ -182,7 +185,7 @@ export const MerchantSidebar = () => {
                   "group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-primary",
                   collapsed && "justify-center px-2",
                   isActive
-                    ? "bg-primary/10 text-primary text-amber-500 font-semibold border border-primary/25 border-amber-500/25 shadow-[0_0_12px_rgba(240,165,0,0.12)]"
+                    ? "bg-primary/10 text-primary font-semibold border border-primary/25 shadow-[0_0_12px_rgba(240,165,0,0.12)]"
                     : "text-muted-foreground hover:bg-muted/70 hover:text-foreground border border-transparent"
                 )}
               >
@@ -235,12 +238,14 @@ export const MerchantSidebar = () => {
           </div>
         )}
 
-        {/* User footer */}
+        {/* User / KYB status footer */}
         <div className="p-3 border-t border-border bg-card">
           <div
             className={cn(
-              "flex items-center gap-3 px-2 py-1.5 rounded-lg",
-              collapsed && "justify-center px-0"
+              "flex items-center gap-3 rounded-xl transition-colors",
+              collapsed
+                ? "justify-center p-1.5"
+                : "px-2.5 py-2 border border-border/60 bg-muted/30"
             )}
           >
             <div
@@ -250,23 +255,25 @@ export const MerchantSidebar = () => {
               {initials}
             </div>
             {!collapsed && (
-              <div className="flex flex-col min-w-0">
+              <div className="flex flex-col min-w-0 flex-1">
                 <span className="text-xs font-semibold text-foreground truncate">
                   {displayName}
                 </span>
                 <span
                   className={cn(
-                    "text-[11px] flex items-center gap-1 font-medium",
+                    "text-[11px] flex items-center gap-1.5 font-medium mt-0.5",
                     showVerified ? "text-success" : kyb.color
                   )}
                 >
                   {showVerified && (
                     <span
-                      className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block animate-pulse"
+                      className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block animate-pulse flex-shrink-0"
                       aria-hidden="true"
                     />
                   )}
-                  {showVerified ? "Verified" : kyb.label}
+                  <span className="truncate">
+                    {showVerified ? "Verified" : kyb.label}
+                  </span>
                 </span>
               </div>
             )}

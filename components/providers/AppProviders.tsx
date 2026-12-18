@@ -3,7 +3,7 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useAuthStore } from "@/lib/store/authStore";
+import { registerUserQueryCacheReset, useAuthStore } from "@/lib/store/authStore";
 import { useWalletStore } from "@/lib/store/walletStore";
 import { useAuthSession } from "@/lib/hooks/useAuthSession";
 import { useCrossTabAuth } from "@/lib/hooks/useCrossTabAuth";
@@ -18,6 +18,7 @@ import { initErrorReporting } from "@/lib/errorReporting";
 import { useRouteChange } from "@/lib/rum/useRouteChange";
 import { useHydrationCapture } from "@/lib/rum/useHydrationCapture";
 import { isPublicRoute, isAuthRoute } from "@/lib/auth/session";
+import { extractLocaleFromPathname } from "@/lib/i18n/locales";
 
 /**
  * The authenticated-app provider stack: React Query, session verification,
@@ -62,6 +63,10 @@ export function AppProviders({ children }: { children: ReactNode }) {
         },
       })
   );
+
+  useEffect(() => {
+    return registerUserQueryCacheReset(() => queryClient.clear());
+  }, [queryClient]);
 
   // Purge cached merchant data when the user logs out so the next account
   // never sees stale payment/settlement/rate/profile data from the previous
@@ -118,9 +123,14 @@ export function AppProviders({ children }: { children: ReactNode }) {
   const { isVerifying, isSessionValid } = useAuthSession();
   useCrossTabAuth();
   const pathname = usePathname();
+  const normalizedPathname = pathname
+    ? (extractLocaleFromPathname(pathname)?.stripped ?? pathname)
+    : pathname;
   // Persisted Zustand flags are cache only. Do not render protected content
   // until the server confirms the HttpOnly-cookie-backed session.
-  const isProtectedRoute = Boolean(pathname && !isPublicRoute(pathname) && !isAuthRoute(pathname));
+  const isProtectedRoute = Boolean(
+    normalizedPathname && !isPublicRoute(normalizedPathname) && !isAuthRoute(normalizedPathname)
+  );
   const showFlashGuard = isProtectedRoute && (isVerifying || !isSessionValid || !isAuthenticated);
   useCrossTabRateLimit();
   useRateLimitCountdown();
