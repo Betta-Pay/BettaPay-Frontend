@@ -5,22 +5,18 @@ import {
   SelectContent,
 } from "@/components/ui/select"
 
-function AuthSelectTrigger({
-  className,
-  size = "default",
-  ...props
-}: React.ComponentProps<typeof SelectTrigger>) {
-  return (
-    <SelectTrigger
-      size={size}
-      className={cn(
-        "h-12 bg-card border border-border text-foreground rounded-xl text-sm focus:ring-1 focus:ring-ring focus:border-ring transition-all",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const AuthSelectTrigger = React.forwardRef<
+  React.ComponentRef<typeof SelectTrigger>,
+  React.ComponentProps<typeof SelectTrigger>
+>(({ className, size = "default", ...props }, ref) => (
+  <SelectTrigger
+    ref={ref}
+    size={size}
+    className={cn("w-full", className)}
+    {...props}
+  />
+))
+AuthSelectTrigger.displayName = "AuthSelectTrigger"
 
 function AuthSelectContent({
   className,
@@ -28,10 +24,7 @@ function AuthSelectContent({
 }: React.ComponentProps<typeof SelectContent>) {
   return (
     <SelectContent
-      className={cn(
-        "bg-card border-border text-foreground",
-        className
-      )}
+      className={cn(className)}
       {...props}
     />
   )

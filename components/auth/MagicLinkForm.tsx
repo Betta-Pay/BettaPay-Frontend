@@ -6,8 +6,8 @@ import { Alert, AlertDescription, AlertTitle, Button, Input, Label } from "@/com
 
 type State =
   | { status: "idle" }
-  | { status: "sending" }
-  | { status: "sent"; email: string; expiresInSeconds: number }
+  | { status: "sending"; email: string }
+  | { status: "sent"; email: string; expiresInSeconds: number; resendError?: string }
   | { status: "error"; message: string };
 
 type MagicLinkFormProps = {
@@ -56,20 +56,66 @@ export function MagicLinkForm({
         expiresInSeconds?: number;
       };
       if (!res.ok) {
-        setState({
-          status: "error",
-          message: body.error ?? "Could not send the link. Try again.",
-        });
+        const message = body.error ?? "Could not send the link. Try again.";
+        if (fromSentState) {
+          setState({
+            status: "sent",
+            email: trimmed,
+            expiresInSeconds: previousExpiresInSeconds,
+            resendError: message,
+          });
+        } else {
+          setState({ status: "error", message });
+        }
+        announce(message);
         return;
       }
+
+      setCooldownUntil(Date.now() + RESEND_COOLDOWN_SECONDS * 1000);
+      setCooldownSeconds(RESEND_COOLDOWN_SECONDS);
       setState({
         status: "sent",
         email: trimmed,
         expiresInSeconds: body.expiresInSeconds ?? 900,
       });
+      announce(`Sign-in link sent to ${trimmed}. Check your inbox.`);
     } catch {
-      setState({ status: "error", message: "Network error. Try again." });
+      const message = "Network error. Try again.";
+      if (fromSentState) {
+        setState({
+          status: "sent",
+          email: trimmed,
+          expiresInSeconds: previousExpiresInSeconds,
+          resendError: message,
+        });
+      } else {
+        setState({ status: "error", message });
+      }
+      announce(message);
     }
+  }
+
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    void sendLink(email, false);
+  }
+
+  function handleResend() {
+    if (cooldownSeconds > 0 || state.status !== "sent") return;
+    void sendLink(state.email, true, state.expiresInSeconds);
+  }
+
+  function handleUseDifferentEmail() {
+    setCooldownUntil(0);
+    setCooldownSeconds(0);
+    setState({ status: "idle" });
+  }
+
+  function handleCancel() {
+    setOpen(false);
+    setCooldownUntil(0);
+    setCooldownSeconds(0);
+    setState({ status: "idle" });
   }
 
   if (!open) {
@@ -88,6 +134,8 @@ export function MagicLinkForm({
 
   if (state.status === "sent") {
     const minutes = Math.max(1, Math.round(state.expiresInSeconds / 60));
+    const isCooldownActive = cooldownSeconds > 0;
+
     return (
       <Alert variant="success" role="status" aria-live="polite" className="text-left">
         <CheckCircle2 aria-hidden="true" />
