@@ -1,7 +1,15 @@
-import React from "react";
-import { Toggle, Input } from "@/components/ui";
+import React, { useState } from "react";
+import { Landmark } from "lucide-react";
+import { Input, Label, Toggle } from "@/components/ui";
 import type { OnboardingData } from "@/app/onboarding/page";
-import { cn } from "@/lib/utils";
+import { accountNumberSchema, bankCodeSchema } from "@/lib/utils/onboardingSchemas";
+import {
+  StepFieldError,
+  StepRadioCardGroup,
+  StepSectionHeader,
+  StepToggleCard,
+  type RadioCardOption,
+} from "./StepFormPrimitives";
 
 type Props = {
   data: OnboardingData;
@@ -11,123 +19,163 @@ type Props = {
   onFieldBlur?: (field: keyof OnboardingData) => void;
 };
 
-const anchors = ["Cowry", "ClickPesa", "KachinTech"];
+const ANCHOR_OPTIONS: readonly RadioCardOption<string>[] = [
+  {
+    value: "Cowry",
+    label: "Cowry",
+    description: "Preferred partner",
+    icon: <Landmark className="h-4 w-4" />,
+  },
+  {
+    value: "ClickPesa",
+    label: "ClickPesa",
+    description: "Preferred partner",
+    icon: <Landmark className="h-4 w-4" />,
+  },
+  {
+    value: "KachinTech",
+    label: "KachinTech",
+    description: "Preferred partner",
+    icon: <Landmark className="h-4 w-4" />,
+  },
+] as const;
 
 export function StepSettlement({ data, errors, onChange, onFieldBlur }: Props) {
+  const [inlineErrors, setInlineErrors] = useState<{
+    bankCode?: string;
+    accountNumber?: string;
+  }>({});
+
+  const validateBankCode = (value: string) => {
+    const result = bankCodeSchema.safeParse(value);
+    setInlineErrors((prev) => ({
+      ...prev,
+      bankCode: result.success ? undefined : (result.error.issues[0]?.message ?? "Invalid bank code."),
+    }));
+  };
+
+  const validateAccountNumber = (value: string) => {
+    const result = accountNumberSchema.safeParse(value);
+    setInlineErrors((prev) => ({
+      ...prev,
+      accountNumber: result.success
+        ? undefined
+        : (result.error.issues[0]?.message ?? "Invalid account number or IBAN format."),
+    }));
+  };
+
+  const bankCodeError = errors.bankCode || inlineErrors.bankCode;
+  const accountNumberError = errors.accountNumber || inlineErrors.accountNumber;
+
   return (
     <section className="space-y-6">
-      <div>
-        <h2 className="text-lg font-semibold">Settlement preferences</h2>
-        <p className="text-sm text-muted-foreground">
-          Select an anchor and configure your bank account details for settlements.
-        </p>
-      </div>
+      <StepSectionHeader
+        title="Settlement preferences"
+        description="Select an anchor and configure your bank account details for settlements."
+      />
 
-      <div className="space-y-3">
-        <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Preferred Settlement Partner
-        </label>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {anchors.map((anchor) => (
-            <button
-              key={anchor}
-              type="button"
-              onClick={() => onChange({ preferredAnchor: anchor })}
-              className={cn(
-                "w-full rounded-lg border p-4 text-left transition-all",
-                data.preferredAnchor === anchor
-                  ? "border-primary bg-primary/5 shadow-sm"
-                  : "border-border hover:bg-muted/50"
-              )}
-            >
-              <p className="font-medium text-foreground">{anchor}</p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Preferred partner
-              </p>
-            </button>
-          ))}
+      <fieldset className="space-y-2.5">
+        <legend id="preferred-anchor-legend" className="text-sm font-medium text-foreground">
+          Preferred settlement partner
+        </legend>
+        <StepRadioCardGroup
+          ariaLabelledBy="preferred-anchor-legend"
+          value={data.preferredAnchor}
+          options={ANCHOR_OPTIONS}
+          onChange={(preferredAnchor) => onChange({ preferredAnchor })}
+          columnsClassName="grid-cols-1 sm:grid-cols-3"
+        />
+        <StepFieldError id="preferredAnchor-error" message={errors.preferredAnchor} />
+      </fieldset>
+
+      <div className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-xs sm:p-5">
+        <div className="space-y-1">
+          <h3 className="text-sm font-semibold text-foreground">
+            Bank account details
+          </h3>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Provide your local bank account number (10-digit NUBAN or IBAN format) to receive fiat payouts.
+          </p>
         </div>
-        {errors.preferredAnchor && (
-          <p className="text-xs text-destructive">{errors.preferredAnchor}</p>
-        )}
-      </div>
-
-      <div className="space-y-4 rounded-xl border p-4 bg-card">
-        <h3 className="text-sm font-semibold text-foreground">
-          Bank Account Details
-        </h3>
-        <p className="text-xs text-muted-foreground">
-          Provide your local bank account number (10-digit NUBAN or IBAN format) to receive fiat payouts.
-        </p>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <label htmlFor="bankName" className="text-xs font-medium text-foreground">
-              Bank Name
-            </label>
+            <Label htmlFor="bankName" error={!!errors.bankName}>
+              Bank name
+            </Label>
             <Input
               id="bankName"
               placeholder="e.g. GTBank, Zenith Bank"
               value={data.bankName || ""}
               onChange={(e) => onChange({ bankName: e.target.value })}
               onBlur={() => onFieldBlur?.("bankName")}
-              className={cn(errors.bankName && "border-destructive focus-visible:ring-destructive")}
+              aria-invalid={!!errors.bankName}
+              aria-describedby={errors.bankName ? "bankName-error" : undefined}
             />
-            {errors.bankName && (
-              <p className="text-xs text-destructive">{errors.bankName}</p>
-            )}
+            <StepFieldError id="bankName-error" message={errors.bankName} />
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="bankCode" className="text-xs font-medium text-foreground">
-              Bank Code / Sort Code
-            </label>
+            <Label htmlFor="bankCode" error={!!bankCodeError}>
+              Bank code / Sort code
+            </Label>
             <Input
               id="bankCode"
               placeholder="e.g. 058 or GTBIGLA"
               value={data.bankCode || ""}
-              onChange={(e) => onChange({ bankCode: e.target.value })}
-              onBlur={() => onFieldBlur?.("bankCode")}
-              className={cn(errors.bankCode && "border-destructive focus-visible:ring-destructive")}
+              className="font-mono tabular-nums"
+              onChange={(e) => {
+                const next = e.target.value;
+                if (inlineErrors.bankCode) validateBankCode(next);
+                onChange({ bankCode: next });
+              }}
+              onBlur={() => {
+                onFieldBlur?.("bankCode");
+                validateBankCode(data.bankCode || "");
+              }}
+              aria-invalid={!!bankCodeError}
+              aria-describedby={bankCodeError ? "bankCode-error" : undefined}
             />
-            {errors.bankCode && (
-              <p className="text-xs text-destructive">{errors.bankCode}</p>
-            )}
+            <StepFieldError id="bankCode-error" message={bankCodeError} />
           </div>
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="accountNumber" className="text-xs font-medium text-foreground">
-            Account Number / IBAN
-          </label>
+          <Label htmlFor="accountNumber" error={!!accountNumberError}>
+            Account number / IBAN
+          </Label>
           <Input
             id="accountNumber"
             placeholder="10-digit account number or IBAN"
             value={data.accountNumber || ""}
-            onChange={(e) => onChange({ accountNumber: e.target.value })}
-            onBlur={() => onFieldBlur?.("accountNumber")}
-            className={cn(errors.accountNumber && "border-destructive focus-visible:ring-destructive")}
+            className="font-mono tabular-nums"
+            onChange={(e) => {
+              const next = e.target.value;
+              if (inlineErrors.accountNumber) validateAccountNumber(next);
+              onChange({ accountNumber: next });
+            }}
+            onBlur={() => {
+              onFieldBlur?.("accountNumber");
+              validateAccountNumber(data.accountNumber || "");
+            }}
+            aria-invalid={!!accountNumberError}
+            aria-describedby={accountNumberError ? "accountNumber-error" : undefined}
           />
-          {errors.accountNumber && (
-            <p className="text-xs text-destructive">{errors.accountNumber}</p>
-          )}
+          <StepFieldError id="accountNumber-error" message={accountNumberError} />
         </div>
       </div>
 
-      <div className="flex items-center justify-between rounded-lg border p-4">
-        <div>
-          <p className="font-medium text-sm">Auto-settle</p>
-          <p className="text-xs text-muted-foreground">
-            Settle available balances automatically when threshold is reached.
-          </p>
-        </div>
-        <Toggle
-          checked={data.autoSettle}
-          label="Auto-settle"
-          onClick={() => onChange({ autoSettle: !data.autoSettle })}
-        />
-      </div>
+      <StepToggleCard
+        title="Auto-settle"
+        description="Settle available balances automatically when threshold is reached."
+        control={
+          <Toggle
+            checked={data.autoSettle}
+            label="Auto-settle"
+            onClick={() => onChange({ autoSettle: !data.autoSettle })}
+          />
+        }
+      />
     </section>
   );
 }
-
