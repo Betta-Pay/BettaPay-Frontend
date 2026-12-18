@@ -25,7 +25,7 @@ jest.mock("@/lib/store/walletStore", () => ({
   ) => selector({ network: "testnet", setNetwork: mockSetNetwork }),
 }));
 
-describe("CommandPalette logout behavior", () => {
+describe("CommandPalette", () => {
   beforeAll(() => {
     Element.prototype.scrollIntoView = jest.fn();
   });
@@ -96,5 +96,67 @@ describe("CommandPalette logout behavior", () => {
     await waitFor(() => {
       expect(mockPush).toHaveBeenCalledWith(ROUTES.LOGIN);
     });
+  });
+
+  it("groups navigation and action commands visually with accessible group headers", async () => {
+    render(<CommandPalette role="merchant" />);
+
+    act(() => {
+      openCommandPalette();
+    });
+
+    expect(await screen.findByRole("group", { name: "Navigation" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Create" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Account" })).toBeInTheDocument();
+  });
+
+  it("supports full keyboard navigation across grouped items and displays shortcut keycaps", async () => {
+    render(<CommandPalette role="merchant" />);
+
+    act(() => {
+      openCommandPalette();
+    });
+
+    const combobox = await screen.findByRole("combobox");
+    const options = screen.getAllByRole("option");
+    expect(options[0]).toHaveAttribute("aria-selected", "true");
+    expect(combobox).toHaveAttribute("aria-activedescendant", options[0].id);
+
+    fireEvent.keyDown(combobox, { key: "ArrowDown" });
+    expect(options[1]).toHaveAttribute("aria-selected", "true");
+    expect(combobox).toHaveAttribute("aria-activedescendant", options[1].id);
+
+    fireEvent.keyDown(combobox, { key: "End" });
+    const lastOption = options[options.length - 1];
+    expect(lastOption).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(combobox, { key: "Home" });
+    expect(options[0]).toHaveAttribute("aria-selected", "true");
+
+    expect(screen.getAllByText("Esc").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Navigate")).toBeInTheDocument();
+    expect(screen.getByText("Select")).toBeInTheDocument();
+
+    fireEvent.keyDown(combobox, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("shows a helpful empty search state and allows clearing the query", async () => {
+    render(<CommandPalette role="merchant" />);
+
+    act(() => {
+      openCommandPalette();
+    });
+
+    const combobox = await screen.findByRole("combobox");
+    fireEvent.change(combobox, { target: { value: "zzzznonexistent" } });
+
+    expect(screen.getByText(/no matching commands for/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/try searching for a page name, payment action, or account setting/i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.getAllByRole("option").length).toBeGreaterThan(0);
   });
 });
