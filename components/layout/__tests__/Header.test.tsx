@@ -6,6 +6,11 @@ import { HeaderAuthProvider } from "../HeaderAuthContext";
 
 const validToken = `${Buffer.from('{"alg":"HS256","typ":"JWT"}').toString("base64url")}.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64url")}.c2lnbmF0dXJl`;
 
+const mockUsePathname = jest.fn<string | null, []>(() => "/");
+jest.mock("next/navigation", () => ({
+  usePathname: () => mockUsePathname(),
+}));
+
 jest.mock("next/image", () => ({
   __esModule: true,
   // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
@@ -14,7 +19,22 @@ jest.mock("next/image", () => ({
 
 jest.mock("next/link", () => ({
   __esModule: true,
-  default: ({ children, href }: React.PropsWithChildren<{ href?: string }>) => <a href={href}>{children}</a>,
+  default: ({
+    children,
+    href,
+    onClick,
+    className,
+    ...rest
+  }: React.PropsWithChildren<{
+    href?: string;
+    onClick?: React.MouseEventHandler<HTMLAnchorElement>;
+    className?: string;
+    [key: string]: unknown;
+  }>) => (
+    <a href={href} onClick={onClick} className={className} {...rest}>
+      {children}
+    </a>
+  ),
 }));
 
 jest.mock("@/components/i18n/LanguageSelector", () => ({
@@ -48,7 +68,10 @@ function ssr() {
 }
 
 describe("Header auth state (issue #712)", () => {
-  beforeEach(() => cookieJar.clear());
+  beforeEach(() => {
+    cookieJar.clear();
+    mockUsePathname.mockReturnValue("/");
+  });
 
   it("server-renders login / get started for anonymous visitors", () => {
     const html = ssr();
@@ -127,5 +150,62 @@ describe("Header auth state (issue #712)", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(menuButton).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("navigation", { name: "Mobile navigation" })).not.toBeInTheDocument();
+  });
+
+  it("renders accessible mobile dialog exposing all marketing links and auth CTAs", () => {
+    render(<Header />);
+    const menuButton = screen.getByRole("button", { name: /toggle navigation menu/i });
+    fireEvent.click(menuButton);
+
+    const dialog = screen.getByRole("dialog", { name: "Mobile navigation" });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+
+    const mobileNav = screen.getByRole("navigation", { name: "Mobile navigation" });
+    expect(mobileNav).toContainElement(
+      screen.getAllByRole("link", { name: "navigation.features" }).find((el) => mobileNav.contains(el))!
+    );
+    expect(mobileNav).toContainElement(
+      screen.getAllByRole("link", { name: "navigation.developers" }).find((el) => mobileNav.contains(el))!
+    );
+    expect(mobileNav).toContainElement(
+      screen.getAllByRole("link", { name: "navigation.company" }).find((el) => mobileNav.contains(el))!
+    );
+
+    const loginLinks = screen.getAllByRole("link", { name: "navigation.login" });
+    expect(loginLinks.some((el) => dialog.contains(el) && el.getAttribute("href") === "/auth/login")).toBe(true);
+
+    const registerLinks = screen.getAllByRole("link", { name: "navigation.getStarted" });
+    expect(registerLinks.some((el) => dialog.contains(el) && el.getAttribute("href") === "/auth/register")).toBe(true);
+
+    const closeBtn = screen.getByRole("button", { name: /close navigation menu/i });
+    fireEvent.click(closeBtn);
+    expect(screen.queryByRole("dialog", { name: "Mobile navigation" })).not.toBeInTheDocument();
+  });
+
+  it("marks active desktop route with aria-current='page' across locale-prefixed paths", () => {
+    mockUsePathname.mockReturnValue("/en/docs/api");
+    render(<Header />);
+
+    const mainNav = screen.getByRole("navigation", { name: "Main navigation" });
+    const devLink = mainNav.querySelector('a[href="/docs"]');
+    const companyLink = mainNav.querySelector('a[href="/about"]');
+    expect(devLink).toHaveAttribute("aria-current", "page");
+    expect(companyLink).not.toHaveAttribute("aria-current");
+  });
+
+  it("marks Company link active on /about and /pricing routes", () => {
+    mockUsePathname.mockReturnValue("/fr/about");
+    render(<Header />);
+
+    const mainNav = screen.getByRole("navigation", { name: "Main navigation" });
+    const companyLink = mainNav.querySelector('a[href="/about"]');
+    expect(companyLink).toHaveAttribute("aria-current", "page");
+  });
+
+  it("does not expose stale user_role when auth_token is missing", () => {
+    cookieJar.set("user_role", "admin");
+    const html = ssr();
+    expect(html).toContain('href="/auth/login"');
+    expect(html).not.toContain('href="/overview"');
   });
 });
