@@ -27,7 +27,10 @@ export function AdminShell({
   const alertUnreadCount = useAlertUnreadCount();
 
   return (
-    <div className="flex h-screen h-dvh overflow-hidden bg-background">
+    <div
+      className="flex h-screen h-dvh overflow-hidden bg-background"
+      data-testid="admin-shell"
+    >
       <ThemePreferenceSync />
       <AdminSidebar />
       <MobileNavDrawer
@@ -61,7 +64,7 @@ export function AdminShell({
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Topbar onMenuClick={() => setMobileMenuOpen(!mobileMenuOpen)} isMenuOpen={mobileMenuOpen} title="Platform Operations" alertUnreadCount={alertUnreadCount} />
         <main id="main-content" tabIndex={-1} className="flex-1 overflow-y-auto bg-background/50">
-          <div className="mx-auto max-w-7xl px-3 sm:px-6 py-4 sm:py-8">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-5 sm:py-8">
             <PageTransition>
               <ErrorBoundary>
                 {children}
