@@ -402,3 +402,41 @@ describe('PaymentStatusPage - polling lifecycle', () => {
     expect(getMock).toHaveBeenCalledTimes(3);
   });
 });
+
+describe('PaymentStatusPage - redesigned status states', () => {
+  it('displays a live polling indicator with poll count while confirming', async () => {
+    jest.useFakeTimers();
+    getMock.mockResolvedValue({ data: { data: { status: 'initiated' } } });
+
+    render(<PaymentStatusPage />);
+
+    expect(screen.getByText('Confirming on Stellar')).toBeInTheDocument();
+    expect(screen.getByText('Checking network finality')).toBeInTheDocument();
+
+    await act(async () => {
+      jest.advanceTimersByTime(0);
+    });
+
+    expect(screen.getByText('Poll 1/60')).toBeInTheDocument();
+  });
+
+  it('renders semantic status badges and tabular-nums amount summary on success', async () => {
+    getMock.mockResolvedValue({
+      data: {
+        data: {
+          id: TX_ID,
+          status: 'completed',
+          amount: '150.25',
+          asset: 'USDC',
+          txHash: REAL_HASH,
+        },
+      },
+    });
+
+    render(<PaymentStatusPage />);
+
+    expect(await screen.findByText('Payment Successful')).toBeInTheDocument();
+    expect(screen.getByText('Settled')).toBeInTheDocument();
+    expect(screen.getByText(/150\.25/).closest('.tabular-nums')).toBeInTheDocument();
+  });
+});

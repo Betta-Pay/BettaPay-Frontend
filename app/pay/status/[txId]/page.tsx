@@ -3,9 +3,19 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Card, CardContent } from '@/components/ui';
-import { Button } from '@/components/ui';
-import { Check, X, Loader2, ExternalLink, ArrowLeft, RefreshCw } from 'lucide-react';
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Check,
+  X,
+  Loader2,
+  ExternalLink,
+  ArrowLeft,
+  RefreshCw,
+  Clock,
+  Copy,
+} from 'lucide-react';
 import { CurrencyDisplay } from '@/components/shared';
 import { truncateAddress } from '@/lib/utils/format';
 import { getStellarExplorerTxUrl } from '@/lib/utils/explorer';
@@ -104,6 +114,8 @@ export default function PaymentStatusPage() {
 
   const [status, setStatus] = useState<Status>(initialStatus);
   const [paymentData, setPaymentData] = useState<PaymentStatusPayload | null>(null);
+  const [pollAttempt, setPollAttempt] = useState(0);
+  const [copiedField, setCopiedField] = useState<'txId' | 'txHash' | null>(null);
 
   // Refs so the polling closure always sees the latest values without
   // needing to be re-created (avoids re-registering the effect).
@@ -162,6 +174,7 @@ export default function PaymentStatusPage() {
       if (!isCurrentRun(runId)) return;
 
       attemptRef.current += 1;
+      setPollAttempt(attemptRef.current);
 
       if (attemptRef.current >= POLL_MAX_ATTEMPTS) {
         clearTimer();
@@ -190,6 +203,7 @@ export default function PaymentStatusPage() {
 
     clearTimer();
     attemptRef.current = 0;
+    setPollAttempt(0);
 
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
@@ -226,6 +240,16 @@ export default function PaymentStatusPage() {
     startPolling();
   }, [startPolling]);
 
+  const handleCopy = useCallback((value: string, field: 'txId' | 'txHash') => {
+    if (!value) return;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(value).then(() => {
+        setCopiedField(field);
+        setTimeout(() => setCopiedField(null), 2000);
+      });
+    }
+  }, []);
+
   const amount = paymentData ? readAmount(paymentData) : null;
   const currency =
     paymentData && typeof paymentData.asset === 'string' && paymentData.asset.trim() !== ''
@@ -240,55 +264,112 @@ export default function PaymentStatusPage() {
           {status === 'processing' && (
             <motion.div
               key="processing"
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 1.1 }}
-              className="flex flex-col items-center justify-center space-y-6 text-center"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
+              className="w-full"
             >
-              <div className="relative">
-                <div className="w-24 h-24 rounded-full border-4 border-primary/20 border-t-primary animate-spin" />
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <div className="w-16 h-16 rounded-full bg-card border border-border flex items-center justify-center shadow-lg">
-                    <Loader2 className="w-6 h-6 text-primary animate-spin" />
+              <Card className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+                <div className="h-1.5 w-full bg-status-progress" aria-hidden="true" />
+                <CardContent className="px-6 py-8 flex flex-col items-center text-center space-y-5">
+                  <div className="relative flex h-20 w-20 items-center justify-center">
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-full border-4 border-status-progress-border border-t-status-progress animate-spin motion-reduce:animate-none"
+                    />
+                    <div className="flex h-14 w-14 items-center justify-center rounded-full border border-status-progress-border bg-status-progress-bg text-status-progress shadow-xs">
+                      <Loader2 className="h-6 w-6 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                    </div>
                   </div>
-                </div>
-              </div>
-              <div>
-                <h2 className="text-xl font-semibold">Confirming Payment</h2>
-                <p className="text-muted-foreground mt-2">
-                  Waiting for Stellar network confirmation...
-                </p>
-              </div>
+
+                  <div className="space-y-2">
+                    <Badge variant="progress">Confirming on Stellar</Badge>
+                    <h2 className="font-heading text-2xl font-bold text-foreground">
+                      Confirming Payment
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      Waiting for Stellar network confirmation...
+                    </p>
+                  </div>
+
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="w-full rounded-xl border border-status-progress-border bg-status-progress-bg px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-status-progress"
+                  >
+                    <span className="inline-flex items-center gap-2 font-medium">
+                      <span
+                        aria-hidden="true"
+                        className="h-2 w-2 rounded-full bg-status-progress animate-pulse motion-reduce:animate-none"
+                      />
+                      <span>Checking network finality</span>
+                    </span>
+                    <span className="font-mono font-semibold tabular-nums">
+                      {pollAttempt > 0
+                        ? `Poll ${pollAttempt}/${POLL_MAX_ATTEMPTS}`
+                        : 'Connecting...'}
+                    </span>
+                  </div>
+
+                  <div className="w-full rounded-xl border border-border bg-muted/40 p-4 space-y-2.5 text-sm text-left">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-muted-foreground">Transaction ID</span>
+                      <span className="font-mono font-semibold tabular-nums text-foreground">
+                        {truncateAddress(txId)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-muted-foreground">Status</span>
+                      <span className="font-medium text-status-progress">
+                        Awaiting consensus
+                      </span>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
             </motion.div>
           )}
 
           {status === 'timeout' && (
             <motion.div
               key="timeout"
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 1.1 }}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2 }}
               className="w-full"
             >
-              <Card className="border bg-card shadow-sm rounded-xl overflow-hidden">
-                <div className="h-2 bg-warning w-full" />
-                <CardContent className="pt-8 pb-8 px-6 flex flex-col items-center text-center space-y-6">
-                  <div className="w-20 h-20 rounded-full bg-warning/10 border-2 border-warning flex items-center justify-center">
-                    <RefreshCw className="w-10 h-10 text-warning" />
+              <Card className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+                <div className="h-1.5 w-full bg-status-warn" aria-hidden="true" />
+                <CardContent className="px-6 py-8 flex flex-col items-center text-center space-y-5">
+                  <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-status-warn-border bg-status-warn-bg text-status-warn">
+                    <Clock className="h-9 w-9" aria-hidden="true" />
                   </div>
 
-                  <div>
-                    <h2 className="text-2xl font-bold">Still Confirming</h2>
-                    <p className="text-muted-foreground mt-1">
+                  <div className="space-y-2">
+                    <Badge variant="warning">Confirmation Delayed</Badge>
+                    <h2 className="font-heading text-2xl font-bold text-foreground">
+                      Still Confirming
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
                       The network is taking longer than expected. Your payment
                       may still go through — check back in a few minutes.
                     </p>
                   </div>
 
-                  <div className="w-full bg-transparent rounded-lg p-4 space-y-3 text-sm border border-border text-left">
-                    <div className="flex justify-between">
+                  <div className="w-full rounded-xl border border-border bg-muted/40 p-4 space-y-2.5 text-sm text-left">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-muted-foreground">Transaction ID</span>
-                      <span className="font-mono">{truncateAddress(txId)}</span>
+                      <span className="font-mono font-semibold tabular-nums text-foreground">
+                        {truncateAddress(txId)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-muted-foreground">Polling</span>
+                      <span className="font-medium text-status-warn">
+                        Paused after {POLL_MAX_ATTEMPTS} checks
+                      </span>
                     </div>
                   </div>
 
@@ -298,10 +379,10 @@ export default function PaymentStatusPage() {
                       className="flex-1"
                       onClick={() => router.back()}
                     >
-                      <ArrowLeft className="w-4 h-4 mr-2" /> Back
+                      <ArrowLeft className="w-4 h-4 mr-2" aria-hidden="true" /> Back
                     </Button>
                     <Button className="flex-1" onClick={restartPolling}>
-                      <RefreshCw className="w-4 h-4 mr-2" /> Check Again
+                      <RefreshCw className="w-4 h-4 mr-2" aria-hidden="true" /> Check Again
                     </Button>
                   </div>
                 </CardContent>
@@ -312,53 +393,96 @@ export default function PaymentStatusPage() {
           {status === 'success' && (
             <motion.div
               key="success"
-              initial={{ opacity: 0, y: 20 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2 }}
               className="w-full"
             >
-              <Card className="border bg-card shadow-sm rounded-xl overflow-hidden">
-                <div className="h-2 bg-success w-full" />
-                <CardContent className="pt-8 pb-8 px-6 flex flex-col items-center text-center space-y-6">
+              <Card className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+                <div className="h-1.5 w-full bg-status-ok" aria-hidden="true" />
+                <CardContent className="px-6 py-8 flex flex-col items-center text-center space-y-5">
                   <motion.div
-                    initial={{ scale: 0, opacity: 0 }}
+                    initial={{ scale: 0.85, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
-                    transition={{ duration: 0.4, ease: 'easeOut', delay: 0.2 }}
-                    className="w-20 h-20 rounded-full bg-success/10 border-2 border-success flex items-center justify-center"
+                    transition={{ duration: 0.3, ease: 'easeOut' }}
+                    className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-status-ok-border bg-status-ok-bg text-status-ok"
                   >
-                    <Check className="w-10 h-10 text-success" />
+                    <Check className="h-10 w-10" aria-hidden="true" />
                   </motion.div>
 
-                  <div>
-                    <h2 className="text-2xl font-bold">Payment Successful</h2>
+                  <div className="space-y-2">
+                    <Badge variant="success">Settled</Badge>
+                    <h2 className="font-heading text-2xl font-bold text-foreground">
+                      Payment Successful
+                    </h2>
                   </div>
 
-                  <div className="text-4xl font-bold text-foreground">
-                    <CurrencyDisplay amount={amount} currency={currency} />
+                  <div className="font-heading text-4xl font-bold tracking-tight text-foreground tabular-nums">
+                    <CurrencyDisplay
+                      amount={amount}
+                      currency={currency}
+                      className="font-heading text-4xl font-bold text-foreground tabular-nums"
+                    />
                   </div>
 
-                  <div className="w-full bg-transparent rounded-lg p-4 space-y-3 text-sm border border-border text-left">
-                    <div className="flex justify-between">
+                  <div className="w-full rounded-xl border border-border bg-muted/40 p-4 space-y-3 text-sm text-left">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-muted-foreground">Transaction ID</span>
-                      <span className="font-mono">{truncateAddress(txId)}</span>
+                      <div className="flex items-center gap-1">
+                        <span className="font-mono font-semibold tabular-nums text-foreground">
+                          {truncateAddress(txId)}
+                        </span>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          onClick={() => handleCopy(txId, 'txId')}
+                          className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                          aria-label="Copy Transaction ID"
+                        >
+                          {copiedField === 'txId' ? (
+                            <Check className="h-3 w-3 text-status-ok" aria-hidden="true" />
+                          ) : (
+                            <Copy className="h-3 w-3" aria-hidden="true" />
+                          )}
+                        </Button>
+                      </div>
                     </div>
                     {txHash && (
-                      <div className="flex justify-between items-center">
+                      <div className="flex items-center justify-between gap-2 border-t border-border pt-2.5">
                         <span className="text-muted-foreground">Network Hash</span>
-                        <a
-                          href={getStellarExplorerTxUrl(txHash)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-mono text-primary hover:underline flex items-center gap-1"
-                        >
-                          {truncateAddress(txHash)}
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
+                        <div className="flex items-center gap-1">
+                          <a
+                            href={getStellarExplorerTxUrl(txHash)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md border border-status-info-border bg-status-info-bg px-2 py-0.5 font-mono text-xs font-semibold text-status-info transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            title={txHash}
+                          >
+                            <span>{truncateAddress(txHash)}</span>
+                            <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          </a>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => handleCopy(txHash, 'txHash')}
+                            className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                            aria-label="Copy Network Hash"
+                          >
+                            {copiedField === 'txHash' ? (
+                              <Check className="h-3 w-3 text-status-ok" aria-hidden="true" />
+                            ) : (
+                              <Copy className="h-3 w-3" aria-hidden="true" />
+                            )}
+                          </Button>
+                        </div>
                       </div>
                     )}
                   </div>
 
                   <Button
-                    className="w-full h-12"
+                    className="w-full h-11 rounded-xl font-semibold"
                     onClick={() => router.push('/')}
                   >
                     Return to Merchant
@@ -371,36 +495,49 @@ export default function PaymentStatusPage() {
           {status === 'failed' && (
             <motion.div
               key="failed"
-              initial={{ opacity: 0, y: 20 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.2 }}
               className="w-full"
             >
-              <Card className="border bg-card shadow-sm rounded-xl overflow-hidden">
-                <div className="h-2 bg-destructive w-full" />
-                <CardContent className="pt-8 pb-8 px-6 flex flex-col items-center text-center space-y-6">
+              <Card className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+                <div className="h-1.5 w-full bg-status-down" aria-hidden="true" />
+                <CardContent className="px-6 py-8 flex flex-col items-center text-center space-y-5">
                   <motion.div
-                    initial={{ scale: 0, opacity: 0 }}
+                    initial={{ scale: 0.85, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
-                    transition={{ duration: 0.4, ease: 'easeOut' }}
-                    className="w-20 h-20 rounded-full bg-destructive/10 border-2 border-destructive flex items-center justify-center"
+                    transition={{ duration: 0.3, ease: 'easeOut' }}
+                    className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-status-down-border bg-status-down-bg text-status-down"
                   >
-                    <X className="w-10 h-10 text-destructive" />
+                    <X className="h-10 w-10" aria-hidden="true" />
                   </motion.div>
 
-                  <div>
-                    <h2 className="text-2xl font-bold">Payment Failed</h2>
-                    <p className="text-muted-foreground mt-1">
+                  <div className="space-y-2">
+                    <Badge variant="destructive">Transaction Failed</Badge>
+                    <h2 className="font-heading text-2xl font-bold text-foreground">
+                      Payment Failed
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
                       The transaction was rejected by the network.
                     </p>
                   </div>
 
-                  <div className="w-full flex gap-3 mt-4">
+                  <div className="w-full rounded-xl border border-border bg-muted/40 p-4 space-y-2.5 text-sm text-left">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-muted-foreground">Transaction ID</span>
+                      <span className="font-mono font-semibold tabular-nums text-foreground">
+                        {truncateAddress(txId)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="w-full flex gap-3">
                     <Button
                       variant="outline"
                       className="flex-1"
                       onClick={() => router.back()}
                     >
-                      <ArrowLeft className="w-4 h-4 mr-2" /> Back
+                      <ArrowLeft className="w-4 h-4 mr-2" aria-hidden="true" /> Back
                     </Button>
                     <Button className="flex-1" onClick={restartPolling}>
                       Try Again
