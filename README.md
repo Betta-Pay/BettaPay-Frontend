@@ -21,7 +21,7 @@ Before you start, make sure you have the following installed;
 Check your versions:
 
 ```bash
-node -v   # should be v22.x
+node -v   # should be v22.x or higher
 npm -v    # should be 10.x or higher
 git --version
 ```
