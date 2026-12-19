@@ -73,21 +73,36 @@ const walletState = {
   walletModalOpen: false,
   setWalletModalOpen: jest.fn(),
 };
-jest.mock("@/lib/store/walletStore", () => ({
+jest.mock("@/lib/store/walletStore", () => {
   // zustand returns the whole state when called without a selector.
-  useWalletStore: (selector?: (state: typeof walletState) => unknown) =>
-    selector ? selector(walletState) : walletState,
-}));
+  const useWalletStore = (selector?: (state: typeof walletState) => unknown) =>
+    selector ? selector(walletState) : walletState;
+  useWalletStore.getState = () => walletState;
+  return { useWalletStore };
+});
 
-// ── Stellar SDK (imported by the page; not exercised here) ───────────────────
+// ── Stellar SDK (imported by the page; exercised in settlement tests) ────────
+const mockGetAccount = jest.fn();
+const mockPrepareTransaction = jest.fn();
+const mockBuild = jest.fn();
 jest.mock("@stellar/stellar-sdk", () => ({
-  Contract: jest.fn(),
-  rpc: { Server: jest.fn() },
-  TransactionBuilder: jest.fn(),
+  Contract: jest.fn(() => ({ call: jest.fn() })),
+  rpc: {
+    Server: jest.fn(() => ({
+      getAccount: mockGetAccount,
+      prepareTransaction: mockPrepareTransaction,
+    })),
+  },
+  TransactionBuilder: jest.fn(() => ({
+    addOperation: jest.fn().mockReturnThis(),
+    setTimeout: jest.fn().mockReturnThis(),
+    build: mockBuild,
+  })),
   nativeToScVal: jest.fn(),
 }));
 jest.mock("@/lib/stellar/freighter", () => ({
   signWithFreighter: jest.fn(),
+  isFreighterAvailable: jest.fn(() => Promise.resolve(true)),
 }));
 
 // ── API client ───────────────────────────────────────────────────────────────
@@ -97,7 +112,10 @@ jest.mock("@/lib/api/axios", () => ({
   apiClient: { get: jest.fn(), post: jest.fn() },
 }));
 import { apiClient } from "@/lib/api/axios";
+import { signWithFreighter } from "@/lib/stellar/freighter";
 const mockGet = apiClient.get as jest.Mock;
+const mockPost = apiClient.post as jest.Mock;
+const mockSignWithFreighter = signWithFreighter as jest.Mock;
 
 // ── Currency selector (base-ui crashes in jsdom) ─────────────────────────────
 jest.mock("@/components/payments/CurrencySelector", () => ({
@@ -131,8 +149,10 @@ jest.mock("lucide-react", () => {
   return {
     // Used by the invalid-link state and the shared chrome.
     ArrowRight: icon("ArrowRight"),
+    Ban: icon("Ban"),
     QrCode: icon("QrCode"),
     CloudOff: icon("CloudOff"),
+    Mail: icon("Mail"),
     TimerOff: icon("TimerOff"),
     Unlink: icon("Unlink"),
     // Used by the checkout page itself.
@@ -143,12 +163,16 @@ jest.mock("lucide-react", () => {
     Clock: icon("Clock"),
     Copy: icon("Copy"),
     CreditCard: icon("CreditCard"),
+    Download: icon("Download"),
     ExternalLink: icon("ExternalLink"),
     Info: icon("Info"),
+    Loader2: icon("Loader2"),
+    Printer: icon("Printer"),
     RefreshCw: icon("RefreshCw"),
     ShieldCheck: icon("ShieldCheck"),
     Smartphone: icon("Smartphone"),
     Wallet: icon("Wallet"),
+    XCircle: icon("XCircle"),
     LucideIcon: null,
   };
 });
@@ -474,5 +498,75 @@ describe("PaymentLinkPage — merchant Stellar address (issue #1125)", () => {
     expect(source).toMatch(/import \{[^}]*ShieldCheck[^}]*\} from ["']lucide-react["']/);
     expect(source).not.toMatch(/1580/);
     expect(source).not.toMatch(/["']GMERCHANT["']/);
+  });
+});
+
+// ── Soroban timeline & settled receipt card (issue #1258) ─────────────────────
+describe("PaymentLinkPage — settlement timeline and receipt card", () => {
+  const PAYER_ADDRESS = "GBPAYER7777777777777777777777777777777777777777777777777";
+  const TX_HASH = "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f01234";
+
+  beforeEach(() => {
+    walletState.isConnected = true;
+    walletState.address = PAYER_ADDRESS as unknown as null;
+    mockGetAccount.mockResolvedValue({ accountId: PAYER_ADDRESS, sequence: "1" });
+    mockBuild.mockReturnValue({});
+    mockPrepareTransaction.mockResolvedValue({
+      toXDR: () => "MOCK_XDR",
+      hash: () => new Uint8Array([0xaa, 0xbb]),
+    });
+    mockSignWithFreighter.mockResolvedValue("SIGNED_XDR");
+    mockPost.mockResolvedValue({
+      data: {
+        id: "pay_settled_1",
+        txHash: TX_HASH,
+      },
+    });
+  });
+
+  afterEach(() => {
+    walletState.isConnected = false;
+    walletState.address = null;
+  });
+
+  it("renders the settled receipt card, 4-step timeline, and explorer hash link after payment", async () => {
+    render(<PaymentLinkPage />);
+
+    await screen.findByRole("heading", { name: "Merchant Corp" });
+    fireEvent.change(screen.getByPlaceholderText("0.00"), { target: { value: "25" } });
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /pay 25 usdc/i }));
+
+    const receipt = await screen.findByTestId("settled-receipt-card");
+    expect(receipt).toBeInTheDocument();
+    expect(screen.getByText("Payment Settled")).toBeInTheDocument();
+    expect(screen.getByText("Soroban Settlement Timeline")).toBeInTheDocument();
+    expect(screen.getByText("Validating Link")).toBeInTheDocument();
+    expect(screen.getByText("Soroban Consensus")).toBeInTheDocument();
+    expect(screen.getByText("Settled & Receipt Issued")).toBeInTheDocument();
+
+    const explorerLink = screen.getByRole("link", {
+      name: /view transaction on stellar explorer/i,
+    });
+    expect(explorerLink).toHaveAttribute(
+      "href",
+      expect.stringContaining(`tx/${TX_HASH}`),
+    );
+    expect(screen.getByRole("button", { name: /download receipt/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /print receipt/i })).toBeInTheDocument();
+  });
+
+  it("shows the halted step in the timeline when wallet signing is cancelled", async () => {
+    mockSignWithFreighter.mockResolvedValue(null);
+    render(<PaymentLinkPage />);
+
+    await screen.findByRole("heading", { name: "Merchant Corp" });
+    fireEvent.change(screen.getByPlaceholderText("0.00"), { target: { value: "25" } });
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /pay 25 usdc/i }));
+
+    expect(await screen.findByText("Payment halted")).toBeInTheDocument();
+    expect(screen.getByText("Halted")).toBeInTheDocument();
+    expect(screen.getByText("Failed")).toBeInTheDocument();
   });
 });

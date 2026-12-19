@@ -25,12 +25,27 @@ jest.mock("framer-motion", () => ({
 }));
 
 // ── lucide-react icons ───────────────────────────────────────────────────────
-jest.mock("lucide-react", () => ({
-  CloudOff: ({ className }: { className?: string }) => <svg data-testid="icon-CloudOff" className={className} />,
-  TimerOff: ({ className }: { className?: string }) => <svg data-testid="icon-TimerOff" className={className} />,
-  Unlink: ({ className }: { className?: string }) => <svg data-testid="icon-Unlink" className={className} />,
-  LucideIcon: null,
-}));
+jest.mock("lucide-react", () => {
+  const icon = (name: string) => {
+    const I = ({ className }: { className?: string }) => (
+      <svg data-testid={`icon-${name}`} className={className} />
+    );
+    I.displayName = name;
+    return I;
+  };
+  return {
+    Ban: icon("Ban"),
+    Check: icon("Check"),
+    CloudOff: icon("CloudOff"),
+    Copy: icon("Copy"),
+    ExternalLink: icon("ExternalLink"),
+    Mail: icon("Mail"),
+    RefreshCw: icon("RefreshCw"),
+    TimerOff: icon("TimerOff"),
+    Unlink: icon("Unlink"),
+    LucideIcon: null,
+  };
+});
 
 // ── EmptyState (assert on what it receives rather than its internals) ────────
 jest.mock("@/components/shared/EmptyState", () => ({
@@ -79,13 +94,42 @@ describe("InvalidPaymentLinkState", () => {
   it("shows the expired copy for an expired link", () => {
     render(<InvalidPaymentLinkState reason="expired" />);
     expect(screen.getByText("This payment link has expired")).toBeInTheDocument();
+    expect(screen.getByText("Link Expired")).toBeInTheDocument();
     expect(screen.getByTestId("icon-TimerOff")).toBeInTheDocument();
+  });
+
+  it("shows the disabled copy and icon for a disabled link", () => {
+    render(<InvalidPaymentLinkState reason="disabled" />);
+    expect(screen.getByText("This payment link has been disabled")).toBeInTheDocument();
+    expect(screen.getByText("Link Disabled")).toBeInTheDocument();
+    expect(screen.getByTestId("icon-Ban")).toBeInTheDocument();
   });
 
   it("shows the error copy for a transient failure", () => {
     render(<InvalidPaymentLinkState reason="error" />);
     expect(screen.getByText("We couldn't load this payment link")).toBeInTheDocument();
+    expect(screen.getByText("Connection Issue")).toBeInTheDocument();
     expect(screen.getByTestId("icon-CloudOff")).toBeInTheDocument();
+  });
+
+  it("renders merchant contact fallback and support link", () => {
+    render(
+      <InvalidPaymentLinkState
+        reason="disabled"
+        merchantName="Acme Studio"
+        merchantEmail="billing@acme.test"
+        linkId="link_123"
+      />,
+    );
+    const merchantLink = screen.getByRole("link", { name: /email acme studio/i });
+    expect(merchantLink).toHaveAttribute(
+      "href",
+      expect.stringContaining("mailto:billing%40acme.test"),
+    );
+    expect(screen.getByRole("link", { name: /contact bettapay support/i })).toHaveAttribute(
+      "href",
+      "/contact",
+    );
   });
 
   it("navigates home via the only action when no retry is offered", () => {
