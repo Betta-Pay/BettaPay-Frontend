@@ -149,8 +149,10 @@ jest.mock("lucide-react", () => {
   return {
     // Used by the invalid-link state and the shared chrome.
     ArrowRight: icon("ArrowRight"),
+    Ban: icon("Ban"),
     QrCode: icon("QrCode"),
     CloudOff: icon("CloudOff"),
+    Mail: icon("Mail"),
     TimerOff: icon("TimerOff"),
     Unlink: icon("Unlink"),
     // Used by the checkout page itself.
