@@ -1,7 +1,10 @@
+import React from 'react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import {
   getDismissed,
   setDismissed,
 } from '@/lib/hooks/useOnboardingChecklist';
+import { OnboardingChecklist } from '@/components/dashboard/OnboardingChecklist';
 
 const mockUsePayments = jest.fn();
 const mockUseSettlements = jest.fn();
@@ -56,5 +59,31 @@ describe('getDismissed / setDismissed', () => {
   it('returns false after setDismissed(false) when already false', () => {
     setDismissed(false);
     expect(getDismissed()).toBe(false);
+  });
+});
+
+describe('OnboardingChecklist component', () => {
+  it('renders with semantic tokens, accessible progressbar, and collapsible drawer', () => {
+    mockUsePayments.mockReturnValue({
+      ...defaultMockState,
+      data: [{ id: 'p1', amountUsdc: 100 }],
+    });
+
+    const { container } = render(<OnboardingChecklist />);
+
+    expect(screen.getByText('Merchant Activation Hub')).toBeInTheDocument();
+    const progress = screen.getByRole('progressbar', { name: /onboarding activation progress/i });
+    expect(progress).toHaveAttribute('aria-valuemin', '0');
+    expect(progress).toHaveAttribute('aria-valuemax', '100');
+
+    // Zero hardcoded Tailwind palette classes
+    expect(container.innerHTML).not.toMatch(/\b(bg|text|border|from)-(amber|emerald)-\d+/);
+
+    // Collapsible toggle
+    const toggleBtn = screen.getByRole('button', { name: /collapse activation drawer/i });
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(toggleBtn);
+    expect(screen.getByRole('button', { name: /expand activation drawer/i })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 });

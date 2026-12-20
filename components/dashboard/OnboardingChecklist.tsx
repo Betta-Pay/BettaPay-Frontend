@@ -64,7 +64,7 @@ export function OnboardingChecklist() {
   };
 
   return (
-    <Card className="border border-primary/30 bg-gradient-to-br from-amber-50/60 via-card to-card dark:from-amber-950/20 dark:via-card dark:to-card shadow-sm rounded-2xl overflow-hidden transition-all duration-300">
+    <Card className="border border-primary/30 bg-gradient-to-br from-primary/5 via-card to-card shadow-sm rounded-2xl overflow-hidden transition-all duration-300">
       <CardHeader className="flex flex-row items-center justify-between pb-3 p-4 sm:p-5">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/25 flex items-center justify-center text-primary flex-shrink-0">
@@ -91,12 +91,14 @@ export function OnboardingChecklist() {
           <button
             type="button"
             onClick={() => setCollapsed(!collapsed)}
+            aria-expanded={!collapsed}
             className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors min-h-[36px] min-w-[36px] flex items-center justify-center"
             aria-label={collapsed ? "Expand activation drawer" : "Collapse activation drawer"}
           >
             {collapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
           </button>
           <button
+            type="button"
             onClick={handleDismiss}
             className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors min-h-[36px] min-w-[36px] flex items-center justify-center"
             aria-label="Dismiss onboarding checklist"
@@ -112,22 +114,32 @@ export function OnboardingChecklist() {
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs font-medium">
               <span className="text-muted-foreground">
-                Activation Progress: <span className="text-foreground font-semibold font-mono">{completedCount} of {totalCount} Completed</span>
+                Activation Progress:{" "}
+                <span className="text-foreground font-semibold font-mono tabular-nums">
+                  {completedCount} of {totalCount} Completed
+                </span>
               </span>
-              <span className="text-primary font-bold font-mono">
+              <span className="text-primary font-bold font-mono tabular-nums">
                 {Math.round(progressPercent)}%
               </span>
             </div>
-            <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
+            <div
+              className="h-2 w-full bg-muted rounded-full overflow-hidden"
+              role="progressbar"
+              aria-label="Onboarding activation progress"
+              aria-valuenow={Math.round(progressPercent)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
               <div
-                className="h-full bg-primary rounded-full transition-all duration-500 ease-out shadow-[0_0_8px_rgba(240,165,0,0.5)]"
+                className="h-full bg-primary rounded-full transition-all duration-500 ease-out shadow-glow"
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
           </div>
 
           {/* Gamified Milestone Cards */}
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {items.slice(0, 3).map((item, idx) => {
               const meta = stepMeta[item.id] || {
                 badge: "Required",
@@ -140,7 +152,7 @@ export function OnboardingChecklist() {
                   className={cn(
                     "relative flex flex-col justify-between p-3.5 rounded-xl border transition-all duration-200",
                     item.completed
-                      ? "bg-emerald-500/5 border-emerald-500/30"
+                      ? "bg-status-ok-bg/60 border-status-ok-border"
                       : "bg-card border-border hover:border-primary/40 hover:shadow-xs"
                   )}
                 >
@@ -151,10 +163,10 @@ export function OnboardingChecklist() {
                       </span>
                       <span
                         className={cn(
-                          "text-[10px] font-semibold px-2 py-0.5 rounded-md",
+                          "text-[10px] font-semibold px-2 py-0.5 rounded-md border",
                           item.completed
-                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                            : "bg-primary/10 text-primary border border-primary/20"
+                            ? "bg-status-ok-bg text-status-ok border-status-ok-border"
+                            : "bg-primary/10 text-primary border-primary/20"
                         )}
                       >
                         {item.completed ? "Completed" : meta.badge}
@@ -164,9 +176,9 @@ export function OnboardingChecklist() {
                     <div className="flex items-start gap-2.5">
                       <div className="mt-0.5 flex-shrink-0">
                         {item.completed ? (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                          <CheckCircle2 className="w-4 h-4 text-status-ok" aria-hidden="true" />
                         ) : (
-                          <Circle className="w-4 h-4 text-muted-foreground/40" />
+                          <Circle className="w-4 h-4 text-muted-foreground/40" aria-hidden="true" />
                         )}
                       </div>
                       <div className="min-w-0">
@@ -174,7 +186,7 @@ export function OnboardingChecklist() {
                           className={cn(
                             "text-xs font-bold leading-snug",
                             item.completed
-                              ? "text-emerald-700 dark:text-emerald-300 line-through opacity-80"
+                              ? "text-status-ok line-through opacity-85"
                               : "text-foreground"
                           )}
                         >
