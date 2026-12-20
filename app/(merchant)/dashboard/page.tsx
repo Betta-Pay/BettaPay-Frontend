@@ -7,6 +7,7 @@ import { CurrencyDisplay, StatCard, ErrorDisplay, EmptyState } from '@/component
 import { PageHeader } from '@/components/shared/PageHeader';
 import { OnboardingChecklist } from '@/components/dashboard/OnboardingChecklist';
 import { ActivityFeed } from '@/components/dashboard/ActivityFeed';
+import { QuickActions } from '@/components/dashboard/QuickActions';
 import { usePayments, useSettlements, useRates } from '@/lib/api/hooks';
 import { useAuthStore } from '@/lib/store/authStore';
 import Link from 'next/link';
@@ -22,7 +23,6 @@ import {
   RefreshCcw,
   Plus,
   TrendingUp,
-  BarChart3,
   Copy,
   ExternalLink,
   ArrowRight,
@@ -46,7 +46,9 @@ export default function DashboardPage() {
 
   const [activePeriod, setActivePeriod] = useState<Period>('7D');
 
-  // Error simulation states
+  const isDevMode = process.env.NODE_ENV === 'development';
+
+  // Error simulation states (development only)
   const [simulationEnabled, setSimulationEnabled] = useState(false);
   const [statsError, setStatsError] = useState(false);
   const [chartError, setChartError] = useState(false);
@@ -138,20 +140,22 @@ export default function DashboardPage() {
         description="Here's what's happening with your BettaPay account today."
         actions={
           <>
-            <Button
-              variant="outline"
-              className={cn(
-                'rounded-xl h-10 px-4 text-sm transition-all border',
-                simulationEnabled
-                  ? 'bg-primary/10 text-primary border-primary/30 hover:bg-primary/20'
-                  : 'border-border text-muted-foreground hover:bg-muted'
-              )}
-              onClick={toggleSimulation}
-            >
-              {simulationEnabled ? 'Reset API' : 'Simulate API Error'}
-            </Button>
+            {isDevMode && (
+              <Button
+                variant="outline"
+                className={cn(
+                  'rounded-xl h-10 px-4 text-sm transition-all border',
+                  simulationEnabled
+                    ? 'bg-primary/10 text-primary border-primary/30 hover:bg-primary/20'
+                    : 'border-border text-muted-foreground hover:bg-muted'
+                )}
+                onClick={toggleSimulation}
+              >
+                {simulationEnabled ? 'Reset API' : 'Simulate API Error'}
+              </Button>
+            )}
             <Link href="/payments">
-              <Button className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-xl h-10 px-4 text-sm shadow-button transition-all">
+              <Button className="bg-primary hover:bg-primary-hover text-primary-foreground font-semibold rounded-xl h-10 px-4 text-sm shadow-button transition-all">
                 <Plus className="w-4 h-4 mr-2" />
                 New Payment Link
               </Button>
@@ -164,7 +168,7 @@ export default function DashboardPage() {
       <OnboardingChecklist />
 
       {/* ── KPI Stat Cards (dynamic API data with loading skeletons) ── */}
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
         {statsError ? (
           <div className="col-span-full">
             <ErrorDisplay
@@ -182,12 +186,14 @@ export default function DashboardPage() {
                 paymentsLoading ? (
                   <Skeleton className="h-7 w-28" />
                 ) : (
-                  <CurrencyDisplay amount={totalVolume30d} />
+                  <span className="tabular-nums">
+                    <CurrencyDisplay amount={totalVolume30d} />
+                  </span>
                 )
               }
               trend={
                 payments && payments.length > 0
-                  ? { icon: ArrowUpRight, label: "Live API data", color: "text-emerald-600" }
+                  ? { icon: ArrowUpRight, label: "Live API data", color: "text-status-ok" }
                   : { label: "No volume recorded" }
               }
             />
@@ -199,7 +205,7 @@ export default function DashboardPage() {
                 paymentsLoading ? (
                   <Skeleton className="h-7 w-16" />
                 ) : (
-                  activeLinksCount.toString()
+                  <span className="tabular-nums">{activeLinksCount.toString()}</span>
                 )
               }
               trend={{ label: payments && payments.length > 0 ? `${activeLinksCount} active links` : "No active links" }}
@@ -212,7 +218,9 @@ export default function DashboardPage() {
                 settlementsLoading ? (
                   <Skeleton className="h-7 w-28" />
                 ) : (
-                  <CurrencyDisplay amount={availableToSettle} />
+                  <span className="tabular-nums">
+                    <CurrencyDisplay amount={availableToSettle} />
+                  </span>
                 )
               }
               trend={{ icon: ArrowDownRight, label: "Pending NGN conversion", color: "text-primary" }}
@@ -225,9 +233,9 @@ export default function DashboardPage() {
                 ratesLoading ? (
                   <Skeleton className="h-7 w-24" />
                 ) : primaryRate ? (
-                  `₦${primaryRate.toLocaleString()}`
+                  <span className="tabular-nums">₦{primaryRate.toLocaleString()}</span>
                 ) : (
-                  "₦1,550"
+                  <span className="tabular-nums">₦1,550</span>
                 )
               }
               trend={{ label: "per USDC · Live API rate" }}
@@ -307,38 +315,7 @@ export default function DashboardPage() {
       <div className="grid gap-6 lg:grid-cols-7">
 
         {/* Quick Actions */}
-        <Card className="lg:col-span-3 border border-border bg-card shadow-sm">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-semibold text-foreground">Quick Actions</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0 grid grid-cols-2 gap-3">
-            {[
-              { label: 'Create Payment Link', icon: Plus, href: '/payments', color: 'amber' },
-              { label: 'View Transactions', icon: BarChart3, href: '/transactions', color: 'blue' },
-              { label: 'Settle Funds', icon: Wallet, href: '/settlement', color: 'emerald' },
-              { label: 'Check FX Rate', icon: RefreshCcw, href: '/fx', color: 'purple' },
-            ].map(({ label, icon: Icon, href, color }) => (
-              <Link key={href} href={href}>
-                <div className={cn(
-                  'flex flex-col gap-3 p-4 rounded-xl border cursor-pointer transition-all hover:scale-[1.02] hover:shadow-sm',
-                  color === 'amber' && 'border-primary/30 bg-primary/10 hover:bg-primary/20',
-                  color === 'blue' && 'border-info/30 bg-info/10 hover:bg-info/20',
-                  color === 'emerald' && 'border-success/30 bg-success/10 hover:bg-success/20',
-                  color === 'purple' && 'border-accent bg-accent/50 hover:bg-accent/80',
-                )}>
-                  <Icon className={cn(
-                    'w-5 h-5',
-                    color === 'amber' && 'text-primary',
-                    color === 'blue' && 'text-info',
-                    color === 'emerald' && 'text-success',
-                    color === 'purple' && 'text-accent-foreground',
-                  )} />
-                  <p className="text-xs font-semibold text-foreground leading-tight">{label}</p>
-                </div>
-              </Link>
-            ))}
-          </CardContent>
-        </Card>
+        <QuickActions className="lg:col-span-3" />
 
         {/* Payment Link Performance */}
         <Card className="lg:col-span-4 border border-border bg-card shadow-sm">
@@ -411,7 +388,7 @@ export default function DashboardPage() {
                         <div className="flex items-center gap-2 mt-1.5">
                           <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
                             {clicks > 0 && (
-                              <div className="h-full bg-amber-400 rounded-full" style={{ width: `${conversionRate}%` }} />
+                              <div className="h-full bg-primary rounded-full" style={{ width: `${conversionRate}%` }} />
                             )}
                           </div>
                           <span className="text-xs text-muted-foreground font-medium">{rateLabel}</span>
