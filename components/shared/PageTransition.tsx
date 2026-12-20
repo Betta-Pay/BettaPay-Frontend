@@ -1,27 +1,76 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { useEffect, useRef, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
+import { motion, useReducedMotion } from 'framer-motion';
+import { cn } from '@/lib/utils';
 
-export function PageTransition({ children }: { children: React.ReactNode }) {
+export interface PageTransitionProps {
+  children: ReactNode;
+  routingKey?: string;
+  className?: string;
+}
+
+const scrollCoordinateCache: Record<string, number> = {};
+
+export function PageTransition({
+  children,
+  routingKey,
+  className,
+}: PageTransitionProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const pathname = usePathname();
-  const prefersReducedMotion = useReducedMotion();
+  const shouldReduceMotion = useReducedMotion();
+  const resolvedKey = routingKey ?? pathname ?? '';
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined') {
+        scrollCoordinateCache[resolvedKey] =
+          window.scrollY || document.documentElement.scrollTop;
+      }
+    };
+  }, [resolvedKey]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const targetScrollDepth = scrollCoordinateCache[resolvedKey] || 0;
+      window.scrollTo({
+        top: targetScrollDepth,
+        behavior: 'auto',
+      });
+    }
+  }, [resolvedKey]);
+
+  const motionProps = shouldReduceMotion
+    ? {
+        initial: false as const,
+        animate: { opacity: 1 },
+        transition: { duration: 0 },
+      }
+    : {
+        initial: { opacity: 0, y: 8 },
+        animate: { opacity: 1, y: 0 },
+        transition: { duration: 0.2, ease: 'easeOut' as const },
+      };
 
   return (
-    // mode="sync" lets the incoming page mount immediately without waiting for
-    // the previous page's exit — prevents layout-hold during fast navigation.
-    // There is no exit animation: the nav active-state change is the only
-    // visible indicator of navigation, keeping motion to one layer.
-    <AnimatePresence mode="sync">
+    <div
+      ref={containerRef}
+      data-slot="page-transition"
+      data-reduced-motion={shouldReduceMotion ? 'true' : 'false'}
+      className={cn(
+        'persistent-page-shell w-full min-w-0 motion-reduce:transform-none motion-reduce:transition-none',
+        className
+      )}
+    >
       <motion.div
-        key={pathname}
-        initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 3 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 1 }}
-        transition={{ duration: prefersReducedMotion ? 0 : 0.15, ease: "easeOut" }}
+        key={resolvedKey}
+        className="w-full min-w-0 motion-reduce:transform-none motion-reduce:transition-none"
+        {...motionProps}
       >
         {children}
       </motion.div>
-    </AnimatePresence>
+    </div>
   );
 }

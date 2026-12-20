@@ -1,24 +1,40 @@
-import { Badge } from '@/components/ui';
+import { Badge, type BadgeProps } from '@/components/ui';
 import { PAYMENT_STATUS, normalizePaymentStatus } from '@/lib/utils/constants';
-import { STATUS_TONE_BADGE, type StatusTone } from '@/lib/status/palette';
+import { type StatusTone } from '@/lib/status/palette';
 import { cn } from '@/lib/utils';
-import { CheckCircle2, Clock, XCircle, Loader2, TimerOff } from 'lucide-react';
+import { CheckCircle2, Clock, XCircle, Loader2, TimerOff, type LucideIcon } from 'lucide-react';
+
+/** Supported payment statuses: pending, processing, success, and failed. */
 
 interface StatusBadgeProps {
   status: string;
   className?: string;
 }
 
+type BadgeStatusVariant = Extract<
+  NonNullable<BadgeProps['variant']>,
+  'success' | 'warning' | 'error' | 'info' | 'progress' | 'neutral'
+>;
+
 type StatusConfig = {
   label: string;
-  icon: React.ElementType;
+  icon: LucideIcon;
   tone: StatusTone;
+};
+
+const TONE_TO_BADGE_VARIANT: Record<StatusTone, BadgeStatusVariant> = {
+  ok: 'success',
+  warn: 'warning',
+  down: 'error',
+  info: 'info',
+  progress: 'progress',
+  neutral: 'neutral',
 };
 
 /**
  * One source of truth for badge appearance keyed on canonical status values.
- * Tones resolve to the audited `--status-*` palette, so every badge clears
- * WCAG AA in both themes (see `__tests__/status-contrast.test.ts`).
+ * Tones resolve to the audited `--status-*` palette via `Badge`, so every badge
+ * clears WCAG AA in both themes (see `__tests__/status-contrast.test.ts`).
  */
 const STATUS_CONFIG: Record<string, StatusConfig> = {
   [PAYMENT_STATUS.COMPLETED]: { label: 'Completed', icon: CheckCircle2, tone: 'ok' },
@@ -41,11 +57,14 @@ export const StatusBadge = ({ status, className }: StatusBadgeProps) => {
 
   return (
     <Badge
-      variant="outline"
-      className={cn('gap-1 font-semibold', STATUS_TONE_BADGE[config.tone], className)}
+      variant={TONE_TO_BADGE_VARIANT[config.tone]}
+      className={cn('gap-1 font-semibold', className)}
     >
       <Icon
-        className={cn('w-3 h-3', canonical === PAYMENT_STATUS.PROCESSING && 'animate-spin')}
+        className={cn(
+          'w-3 h-3',
+          canonical === PAYMENT_STATUS.PROCESSING && 'animate-spin motion-reduce:animate-none'
+        )}
         aria-hidden="true"
       />
       {config.label}

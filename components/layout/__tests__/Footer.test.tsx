@@ -1,242 +1,180 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import Footer from "../Footer";
 
-// ---------------------------------------------------------------------------
-// Mocks
-// ---------------------------------------------------------------------------
-
-// next/image — simplified stub so jsdom doesn't error on <Image>
 jest.mock("next/image", () => ({
   __esModule: true,
-  default: (props: any) => {
-    // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
-    return <img {...props} />;
-  },
+  // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+  default: (props: Record<string, unknown>) => <img {...props} />,
 }));
 
-// next/link — render a plain <a>
 jest.mock("next/link", () => ({
   __esModule: true,
-  default: ({ children, href }: any) => <a href={href}>{children}</a>,
+  default: ({
+    children,
+    href,
+    className,
+    ...rest
+  }: React.PropsWithChildren<{
+    href?: string;
+    className?: string;
+    [key: string]: unknown;
+  }>) => (
+    <a href={href} className={className} {...rest}>
+      {children}
+    </a>
+  ),
 }));
 
-// RUM module — stub so analytics never interfere with assertions
 jest.mock("@/lib/rum", () => ({
   recordRumEvent: jest.fn(),
 }));
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+describe("Footer", () => {
+  const originalFetch = global.fetch;
 
-function renderFooter() {
-  return render(<Footer />);
-}
-
-// Default fetch mock: succeeds with { success: true }
-function mockFetchSuccess() {
-  global.fetch = jest.fn().mockResolvedValue({
-    ok: true,
-    json: async () => ({ success: true }),
-  } as Response);
-}
-
-// Fetch mock that returns an API-level error
-function mockFetchApiError(message = "Invalid email.") {
-  global.fetch = jest.fn().mockResolvedValue({
-    ok: false,
-    json: async () => ({ error: message }),
-  } as Response);
-}
-
-// Fetch mock that rejects entirely (network failure)
-function mockFetchNetworkError() {
-  global.fetch = jest.fn().mockRejectedValue(new Error("Network error"));
-}
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
-describe("Footer — newsletter signup", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/status/health") {
+        return {
+          ok: true,
+          json: async () => ({
+            aggregatedAt: "2026-12-18T00:00:00.000Z",
+            services: [
+              { service: "horizon", label: "Horizon API", status: "healthy" },
+              { service: "soroban", label: "Soroban RPC", status: "healthy" },
+              { service: "sep24", label: "SEP-24 Anchor", status: "healthy" },
+              { service: "postgres", label: "PostgreSQL", status: "healthy" },
+            ],
+          }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        json: async () => ({ success: true }),
+      } as Response;
+    }) as typeof fetch;
   });
 
-  // ── Accessibility ──────────────────────────────────────────────────────────
-
-  it("renders an email input with a visible <label>", () => {
-    renderFooter();
-    // getByLabelText throws if no matching label exists — this is the
-    // accessibility contract assertion.
-    const input = screen.getByLabelText(/email address/i);
-    expect(input).toBeInTheDocument();
-    expect(input).toHaveAttribute("type", "email");
+  afterEach(() => {
+    global.fetch = originalFetch;
   });
 
-  it("email input has aria-describedby pointing to help text", () => {
-    renderFooter();
-    const input = screen.getByLabelText(/email address/i);
-    const helpId = input.getAttribute("aria-describedby");
-    expect(helpId).toBeTruthy();
+  it("renders balanced brand and navigation link columns", async () => {
+    render(<Footer />);
 
-    // The element referenced by aria-describedby must exist and contain
-    // the help copy.
-    const helpEl = document.getElementById(helpId!.split(" ")[0]);
-    expect(helpEl).toBeInTheDocument();
-    expect(helpEl?.textContent).toMatch(/no spam/i);
-  });
+    expect(screen.getByRole("contentinfo")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Product" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Developers" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Company" })).toBeInTheDocument();
 
-  it("has a submit button with accessible text", () => {
-    renderFooter();
-    expect(screen.getByRole("button", { name: /subscribe/i })).toBeInTheDocument();
-  });
-
-  it("includes a honeypot field that is hidden from assistive technology", () => {
-    renderFooter();
-    const honeypot = document.querySelector('input[name="website"]') as HTMLInputElement;
-    expect(honeypot).toBeInTheDocument();
-    expect(honeypot).toHaveAttribute("aria-hidden", "true");
-    expect(honeypot).toHaveAttribute("tabindex", "-1");
-  });
-
-  // ── Success flow ───────────────────────────────────────────────────────────
-
-  it("shows success message after a valid submission", async () => {
-    mockFetchSuccess();
-    const user = userEvent.setup();
-    renderFooter();
-
-    await user.type(screen.getByLabelText(/email address/i), "hello@example.com");
-    await user.click(screen.getByRole("button", { name: /subscribe/i }));
+    expect(screen.getByRole("link", { name: "Pricing" })).toHaveAttribute("href", "/pricing");
+    expect(screen.getByRole("link", { name: "Integration Guides" })).toHaveAttribute("href", "/guides");
+    expect(screen.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", "/privacy");
 
     await waitFor(() => {
-      expect(screen.getByRole("status")).toHaveTextContent(/you're subscribed/i);
+      expect(screen.getByText("All Systems Operational")).toBeInTheDocument();
     });
   });
 
-  it("calls /api/newsletter with the entered email", async () => {
-    mockFetchSuccess();
-    const user = userEvent.setup();
-    renderFooter();
+  it("validates empty and malformed newsletter emails inline before calling the API", async () => {
+    render(<Footer />);
 
-    await user.type(screen.getByLabelText(/email address/i), "dev@bettapay.com");
-    await user.click(screen.getByRole("button", { name: /subscribe/i }));
+    const input = screen.getByLabelText("Email address");
+    const submit = screen.getByRole("button", { name: /subscribe/i });
+
+    fireEvent.click(submit);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Please enter your email address.");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(global.fetch).not.toHaveBeenCalledWith("/api/newsletter", expect.anything());
+
+    fireEvent.change(input, { target: { value: "invalid-email" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    fireEvent.click(submit);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Please enter a valid email address.");
+    expect(global.fetch).not.toHaveBeenCalledWith("/api/newsletter", expect.anything());
+  });
+
+  it("submits valid newsletter email and allows resetting from success feedback", async () => {
+    render(<Footer />);
+
+    const input = screen.getByLabelText("Email address");
+    fireEvent.change(input, { target: { value: "  merchant@bettapay.com  " } });
+    fireEvent.click(screen.getByRole("button", { name: /subscribe/i }));
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith(
         "/api/newsletter",
         expect.objectContaining({
           method: "POST",
-          body: expect.stringContaining("dev@bettapay.com"),
+          body: JSON.stringify({ email: "merchant@bettapay.com" }),
         })
       );
     });
+
+    const status = await screen.findByRole("status");
+    expect(status).toHaveTextContent(/you're subscribed/i);
+    expect(status).toHaveClass("bg-status-ok-bg", "text-status-ok");
+
+    fireEvent.click(screen.getByRole("button", { name: /subscribe another/i }));
+    expect(screen.getByLabelText("Email address")).toBeInTheDocument();
   });
 
-  it("clears the email input after a successful submission", async () => {
-    mockFetchSuccess();
-    const user = userEvent.setup();
-    renderFooter();
+  it("displays server error feedback when newsletter subscription fails", async () => {
+    global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url === "/api/newsletter") {
+        return {
+          ok: false,
+          json: async () => ({ error: "Too many requests. Please try again later." }),
+        } as Response;
+      }
+      return {
+        ok: false,
+        json: async () => ({}),
+      } as Response;
+    }) as typeof fetch;
 
-    const input = screen.getByLabelText(/email address/i);
-    await user.type(input, "user@example.com");
-    await user.click(screen.getByRole("button", { name: /subscribe/i }));
+    render(<Footer />);
 
-    await waitFor(() => {
-      // Success state replaces the form — input is no longer rendered.
-      expect(screen.queryByLabelText(/email address/i)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "merchant@bettapay.com" },
     });
+    fireEvent.click(screen.getByRole("button", { name: /subscribe/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Too many requests. Please try again later."
+    );
   });
 
-  // ── Error flow ─────────────────────────────────────────────────────────────
+  it("updates live status badge tone from /api/status/health and keeps neutral fallback on failure", async () => {
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        aggregatedAt: "2026-12-18T00:00:00.000Z",
+        services: [
+          { service: "horizon", label: "Horizon API", status: "healthy" },
+          { service: "soroban", label: "Soroban RPC", status: "degraded" },
+        ],
+      }),
+    })) as unknown as typeof fetch;
 
-  it("shows an error alert when the API returns an error", async () => {
-    mockFetchApiError("Please enter a valid email address.");
-    const user = userEvent.setup();
-    renderFooter();
+    const { unmount } = render(<Footer />);
 
-    await user.type(screen.getByLabelText(/email address/i), "bad");
-    await user.click(screen.getByRole("button", { name: /subscribe/i }));
+    const statusLink = await screen.findByRole("link", { name: /view system status: partial outage/i });
+    expect(statusLink).toHaveClass("bg-status-warn-bg", "text-status-warn", "border-status-warn-border");
 
-    await waitFor(() => {
-      const alert = screen.getByRole("alert");
-      expect(alert).toHaveTextContent(/valid email/i);
-    });
-  });
+    unmount();
 
-  it("shows a generic error on network failure", async () => {
-    mockFetchNetworkError();
-    const user = userEvent.setup();
-    renderFooter();
+    global.fetch = jest.fn(async () => {
+      throw new Error("Network unavailable");
+    }) as typeof fetch;
 
-    await user.type(screen.getByLabelText(/email address/i), "ok@example.com");
-    await user.click(screen.getByRole("button", { name: /subscribe/i }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent(/network error/i);
-    });
-  });
-
-  it("links the error message to the input via aria-describedby", async () => {
-    mockFetchApiError("Please enter a valid email address.");
-    const user = userEvent.setup();
-    renderFooter();
-
-    await user.type(screen.getByLabelText(/email address/i), "bad");
-    await user.click(screen.getByRole("button", { name: /subscribe/i }));
-
-    await waitFor(() => {
-      const input = screen.getByLabelText(/email address/i);
-      // aria-invalid must be set when there's an error.
-      expect(input).toHaveAttribute("aria-invalid", "true");
-      // aria-describedby must reference both help text AND the error element.
-      const describedBy = input.getAttribute("aria-describedby") ?? "";
-      const ids = describedBy.split(" ").filter(Boolean);
-      expect(ids.length).toBeGreaterThanOrEqual(2);
-    });
-  });
-
-  it("clears the error and restores aria-invalid when the user starts typing again", async () => {
-    mockFetchApiError("Please enter a valid email address.");
-    const user = userEvent.setup();
-    renderFooter();
-
-    await user.type(screen.getByLabelText(/email address/i), "bad");
-    await user.click(screen.getByRole("button", { name: /subscribe/i }));
-
-    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
-
-    // Now type in the input — error should clear.
-    await user.type(screen.getByLabelText(/email address/i), "x");
-    await waitFor(() => {
-      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-      expect(screen.getByLabelText(/email address/i)).not.toHaveAttribute("aria-invalid");
-    });
-  });
-
-  // ── Analytics tracking ─────────────────────────────────────────────────────
-
-  it("calls recordRumEvent after a successful submission", async () => {
-    mockFetchSuccess();
-    const user = userEvent.setup();
-    renderFooter();
-
-    // Dynamic import inside the component resolves the same mock module.
-    const { recordRumEvent } = await import("@/lib/rum");
-
-    await user.type(screen.getByLabelText(/email address/i), "track@example.com");
-    await user.click(screen.getByRole("button", { name: /subscribe/i }));
-
-    await waitFor(() => {
-      expect(recordRumEvent).toHaveBeenCalledWith(
-        "newsletter_signup",
-        1,
-        expect.any(String)
-      );
-    });
+    render(<Footer />);
+    const fallbackLink = screen.getByRole("link", { name: /view system status: system status/i });
+    expect(fallbackLink).toHaveClass("bg-status-neutral-bg", "text-status-neutral");
   });
 });

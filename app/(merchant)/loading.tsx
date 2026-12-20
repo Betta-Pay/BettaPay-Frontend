@@ -5,9 +5,9 @@ export default function MerchantLoading() {
   return (
     <div className="space-y-6 p-6">
       <div className="space-y-2">
-        <Skeleton className="h-4 w-24" />
-        <Skeleton className="h-8 w-64" />
-        <Skeleton className="h-4 w-48" />
+        <Skeleton className="h-4 w-24 max-w-full" />
+        <Skeleton className="h-8 w-64 max-w-full" />
+        <Skeleton className="h-4 w-48 max-w-full" />
       </div>
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
@@ -18,12 +18,12 @@ export default function MerchantLoading() {
         {/* Revenue Chart Card */}
         <Card className="lg:col-span-4 border border-border bg-card shadow-sm">
           <CardHeader className="space-y-1">
-            <div className="flex items-center justify-between">
-              <div className="space-y-2">
-                <Skeleton className="h-4 w-36 bg-muted" />
-                <Skeleton className="h-3 w-56 bg-muted" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1 space-y-2">
+                <Skeleton className="h-4 w-36 max-w-full bg-muted" />
+                <Skeleton className="h-3 w-56 max-w-full bg-muted" />
               </div>
-              <Skeleton className="h-7 w-28 bg-muted" />
+              <Skeleton className="h-7 w-28 shrink-0 bg-muted" />
             </div>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -45,9 +45,9 @@ export default function MerchantLoading() {
         {/* Recent Transactions Card */}
         <Card className="lg:col-span-3 border border-border bg-card shadow-sm">
           <CardHeader>
-            <div className="flex items-center justify-between">
-              <Skeleton className="h-4 w-28 bg-muted" />
-              <Skeleton className="h-6 w-16 bg-muted" />
+            <div className="flex items-center justify-between gap-2">
+              <Skeleton className="h-4 w-28 max-w-full bg-muted" />
+              <Skeleton className="h-6 w-16 shrink-0 bg-muted" />
             </div>
           </CardHeader>
           <CardContent>
@@ -90,9 +90,9 @@ export default function MerchantLoading() {
         {/* Payment Link Performance Card */}
         <Card className="lg:col-span-4 border border-border bg-card shadow-sm">
           <CardHeader>
-            <div className="flex items-center justify-between">
-              <Skeleton className="h-4 w-44 bg-muted" />
-              <Skeleton className="h-6 w-16 bg-muted" />
+            <div className="flex items-center justify-between gap-2">
+              <Skeleton className="h-4 w-44 max-w-full bg-muted" />
+              <Skeleton className="h-6 w-16 shrink-0 bg-muted" />
             </div>
           </CardHeader>
           <CardContent>
@@ -100,12 +100,12 @@ export default function MerchantLoading() {
               {Array.from({ length: 3 }).map((_, i) => (
                 <div key={i} className="flex items-center gap-4 p-3 rounded-xl border border-border">
                   <Skeleton className="w-10 h-10 rounded-xl bg-muted flex-shrink-0" />
-                  <div className="flex-1 space-y-2">
-                    <Skeleton className="h-3.5 w-28 bg-muted" />
-                    <Skeleton className="h-3 w-36 bg-muted" />
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <Skeleton className="h-3.5 w-28 max-w-full bg-muted" />
+                    <Skeleton className="h-3 w-36 max-w-full bg-muted" />
                     <div className="flex items-center gap-2 mt-1">
                       <Skeleton className="flex-1 h-1.5 rounded-full bg-muted" />
-                      <Skeleton className="h-3 w-6 bg-muted" />
+                      <Skeleton className="h-3 w-6 shrink-0 bg-muted" />
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
@@ -117,8 +117,6 @@ export default function MerchantLoading() {
             </div>
           </CardContent>
         </Card>
-        <Skeleton className="lg:col-span-4 h-[340px] rounded-xl" />
-        <Skeleton className="lg:col-span-3 h-[340px] rounded-xl" />
       </div>
     </div>
   );

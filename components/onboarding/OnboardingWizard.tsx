@@ -1,11 +1,13 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui";
+import { Badge, Button, Progress } from "@/components/ui";
 import { useWalletStore } from "@/lib/store/walletStore";
+import { useOnboardingStatus } from "@/lib/hooks/useOnboardingStatus";
+import { useAppTranslation } from "@/lib/i18n/useAppTranslation";
 import {
   Wallet,
   Link2,
@@ -14,14 +16,14 @@ import {
   ArrowRight,
   X,
   ChevronRight,
+  type LucideIcon,
 } from "lucide-react";
+import { setOnboardingCompleted } from "@/lib/auth/session";
 
 interface Step {
-  title: string;
-  description: string;
-  icon: React.ElementType;
+  key: string;
+  icon: LucideIcon;
   cta: {
-    label: string;
     href?: string;
     onClick?: () => void;
   };
@@ -29,204 +31,249 @@ interface Step {
 
 const STEPS: Step[] = [
   {
-    title: "Connect your Freighter wallet",
-    description:
-      "Link your Stellar wallet to start accepting USDC payments on the Stellar network.",
+    key: "connectWallet",
     icon: Wallet,
-    cta: {
-      label: "Connect Wallet",
-      onClick: () => {},
-    },
+    cta: {},
   },
   {
-    title: "Create your first payment link",
-    description:
-      "Generate a reusable payment link or QR code to share with your customers.",
+    key: "createPaymentLink",
     icon: Link2,
     cta: {
-      label: "Create Payment Link",
       href: "/payments",
     },
   },
   {
-    title: "Set up your bank account",
-    description:
-      "Add your Nigerian bank account details to enable USDC → NGN settlements.",
+    key: "setupBankAccount",
     icon: Building2,
     cta: {
-      label: "Configure Settlements",
       href: "/settlement",
     },
   },
   {
-    title: "Test a payment",
-    description:
-      "Try the sandbox environment to verify your integration before going live.",
+    key: "testPayment",
     icon: Beaker,
     cta: {
-      label: "Open Sandbox",
       href: "/developers",
     },
   },
 ];
 
 export const OnboardingWizard = () => {
+  const { t } = useAppTranslation();
   const [currentStep, setCurrentStep] = useState(0);
-  const [visible, setVisible] = useState(false);
-  const { isConnected } = useWalletStore();
+  const { isConnected, setWalletModalOpen } = useWalletStore((s) => ({
+    isConnected: s.isConnected,
+    setWalletModalOpen: s.setWalletModalOpen,
+  }));
+  const { isOnboarded, hydrated, markComplete } = useOnboardingStatus();
 
-  useEffect(() => {
-    const completed = localStorage.getItem("onboardingCompleted");
-    if (completed === "true") {
-      setVisible(false);
-    } else {
-      setVisible(true);
-    }
-  }, []);
+  const visible = hydrated && !isOnboarded;
+  const isLastStep = currentStep === STEPS.length - 1;
+  const progressPercent = ((currentStep + 1) / STEPS.length) * 100;
 
   const dismiss = useCallback(() => {
-    localStorage.setItem("onboardingCompleted", "true");
-    setVisible(false);
+    setOnboardingCompleted(true);
+    markComplete();
+    localStorage.removeItem("bettapay_wizard_step");
+  }, [markComplete]);
+
+  const setAndSaveStep = useCallback((step: number) => {
+    setCurrentStep(step);
+    localStorage.setItem("bettapay_wizard_step", step.toString());
   }, []);
 
   const handleNext = useCallback(() => {
     if (currentStep < STEPS.length - 1) {
-      setCurrentStep((s) => s + 1);
+      setAndSaveStep(currentStep + 1);
     } else {
       dismiss();
     }
-  }, [currentStep, dismiss]);
+  }, [currentStep, dismiss, setAndSaveStep]);
 
   const handleStepCta = useCallback(
     (step: Step) => {
-      if (step.cta.onClick) {
-        step.cta.onClick();
+      if (currentStep === 0) {
+        setWalletModalOpen(true);
       }
+      step.cta.onClick?.();
       if (currentStep < STEPS.length - 1) {
-        setCurrentStep((s) => s + 1);
+        setAndSaveStep(currentStep + 1);
       } else {
         dismiss();
       }
     },
-    [currentStep, dismiss]
+    [currentStep, dismiss, setWalletModalOpen, setAndSaveStep],
   );
+
+  useEffect(() => {
+    const saved = localStorage.getItem("bettapay_wizard_step");
+    if (saved) {
+      const step = parseInt(saved, 10);
+      if (!isNaN(step) && step >= 0 && step < STEPS.length) {
+        setCurrentStep(step);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!visible) {
+      setCurrentStep(0);
+      localStorage.removeItem("bettapay_wizard_step");
+    }
+  }, [visible]);
 
   if (!visible) return null;
 
-  const isLastStep = currentStep === STEPS.length - 1;
-  const progressPercent = ((currentStep + 1) / STEPS.length) * 100;
   const StepIcon = STEPS[currentStep].icon;
+  const activeStep = STEPS[currentStep];
+  const progressLabel = t("onboarding.stepProgress", {
+    current: currentStep + 1,
+    total: STEPS.length,
+  });
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-primary/30 bg-gradient-to-br from-amber-50 to-white dark:from-amber-950/20 dark:to-card shadow-sm transition-all">
-      <div className="absolute inset-0 bg-grid-slate-100/50 dark:bg-grid-slate-900/10 [mask-image:radial-gradient(ellipse_at_top,black_20%,transparent_70%)] pointer-events-none" />
+    <section
+      aria-label={t("onboarding.gettingStarted")}
+      className="relative overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-card transition-[box-shadow,border-color] duration-200 motion-reduce:transition-none"
+    >
+      <div
+        aria-hidden="true"
+        className="h-1 w-full bg-gradient-to-r from-primary via-primary-hover to-primary/50"
+      />
 
-      <div className="relative p-4 sm:p-6">
-        <div className="flex items-start justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center p-1 shadow-sm">
-              <Image src="/logo.png" alt="BettaPay Logo" width={20} height={20} className="w-full h-full object-contain" />
+      <div className="p-5 sm:p-6">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/60 p-1.5 shadow-xs">
+              <Image
+                src="/logo.png"
+                alt="BettaPay Logo"
+                width={20}
+                height={20}
+                className="h-full w-full object-contain"
+              />
             </div>
-            <span className="text-sm font-bold text-foreground">
-              Getting Started
+            <span className="truncate font-heading text-sm font-semibold tracking-tight text-foreground">
+              {t("onboarding.gettingStarted")}
             </span>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground font-medium">
-              Step {currentStep + 1} of {STEPS.length}
-            </span>
-            <button
+
+          <div className="flex shrink-0 items-center gap-2">
+            <Badge variant="outline" className="font-mono text-[11px] tabular-nums">
+              {progressLabel}
+            </Badge>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
               onClick={dismiss}
-              className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-              aria-label="Dismiss onboarding"
+              aria-label={t("onboarding.dismissAriaLabel")}
+              className="rounded-lg text-muted-foreground hover:text-foreground"
             >
-              <X className="w-4 h-4" />
-            </button>
+              <X className="h-4 w-4" aria-hidden="true" />
+            </Button>
           </div>
         </div>
 
-        <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden mb-5">
-          <div
-            className="h-full bg-primary rounded-full transition-all duration-500 ease-out"
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
+        <Progress
+          value={progressPercent}
+          size="sm"
+          label={progressLabel}
+          className="mb-5"
+        />
 
         <div className="flex items-start gap-4">
           <div
-            className={cn(
-              "w-10 h-10 rounded-xl flex items-center justify-center shrink-0",
-              "bg-primary/20"
-            )}
+            aria-hidden="true"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary/10 text-foreground"
           >
-            <StepIcon className="w-5 h-5 text-primary" />
+            <StepIcon className="h-5 w-5" />
           </div>
-          <div className="flex-1 min-w-0">
-            <h3 className="text-base font-bold text-foreground mb-1">
-              {STEPS[currentStep].title}
+          <div className="min-w-0 flex-1">
+            <h3 className="mb-1 font-heading text-base font-semibold tracking-tight text-foreground">
+              {t(`onboarding.steps.${activeStep.key}.title` as never)}
             </h3>
-            <p className="text-sm text-muted-foreground leading-relaxed mb-4">
-              {STEPS[currentStep].description}
+            <p className="mb-4 text-sm leading-relaxed text-muted-foreground">
+              {t(`onboarding.steps.${activeStep.key}.description` as never)}
             </p>
-            <div className="flex items-center gap-2">
-              {STEPS[currentStep].cta.href ? (
-                <Link href={STEPS[currentStep].cta.href} onClick={handleNext}>
-                  <Button size="sm" className="shadow-button">
-                    {STEPS[currentStep].cta.label}
-                    <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
-                  </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {activeStep.cta.href ? (
+                <Link
+                  href={activeStep.cta.href}
+                  onClick={handleNext}
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground shadow-button transition-all duration-150 hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-y-px"
+                >
+                  <span>{t(`onboarding.steps.${activeStep.key}.cta` as never)}</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </Link>
               ) : (
                 <Button
+                  type="button"
                   size="sm"
                   className="shadow-button"
-                  onClick={() => handleStepCta(STEPS[currentStep])}
+                  onClick={() => handleStepCta(activeStep)}
                 >
-                  {isConnected ? "Connected" : STEPS[currentStep].cta.label}
-                  {!isConnected && <ArrowRight className="w-3.5 h-3.5 ml-1.5" />}
+                  {isConnected
+                    ? t("onboarding.connected")
+                    : t(`onboarding.steps.${activeStep.key}.cta` as never)}
+                  {!isConnected && <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />}
                 </Button>
               )}
               {!isLastStep && (
                 <Button
+                  type="button"
                   variant="ghost"
                   size="sm"
                   onClick={handleNext}
-                  className="text-muted-foreground"
+                  className="text-muted-foreground hover:text-foreground"
                 >
-                  Skip
-                  <ChevronRight className="w-3.5 h-3.5 ml-1" />
+                  {t("onboarding.skip")}
+                  <ChevronRight className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               )}
             </div>
           </div>
         </div>
-
-        <div className="flex items-center gap-1.5 mt-4 pt-3 border-t border-border/50">
-          {STEPS.map((_, i) => (
-            <button
-              key={i}
-              onClick={() => setCurrentStep(i)}
-              className={cn(
-                "w-2 h-2 rounded-full transition-all duration-300",
-                i === currentStep
-                  ? "bg-primary w-6"
-                  : i < currentStep
-                  ? "bg-primary/40"
-                  : "bg-muted-foreground/20 hover:bg-muted-foreground/40"
-              )}
-              aria-label={`Go to step ${i + 1}`}
-            />
-          ))}
-          <span className="ml-auto">
-            <button
-              onClick={dismiss}
-              className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 transition-colors"
-            >
-              Skip all
-            </button>
-          </span>
-        </div>
       </div>
-    </div>
+
+      <div className="flex items-center justify-between gap-3 border-t border-border bg-muted/50 px-5 py-3 sm:px-6">
+        <div className="flex items-center gap-1.5" role="group" aria-label={t("onboarding.gettingStarted")}>
+          {STEPS.map((step, i) => {
+            const isCurrent = i === currentStep;
+            const isCompleted = i < currentStep;
+            return (
+              <button
+                key={step.key}
+                type="button"
+                onClick={() => setAndSaveStep(i)}
+                aria-current={isCurrent ? "step" : undefined}
+                aria-label={t("onboarding.goToStep", { number: i + 1 })}
+                className="flex h-6 items-center px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-muted rounded-full"
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "block h-2 rounded-full transition-all duration-300 motion-reduce:transition-none",
+                    isCurrent
+                      ? "w-6 bg-primary"
+                      : isCompleted
+                        ? "w-2 bg-primary/45 hover:bg-primary/70"
+                        : "w-2 bg-muted-foreground/30 hover:bg-muted-foreground/50",
+                  )}
+                />
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={dismiss}
+          className="rounded text-xs font-medium text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-muted"
+        >
+          {t("onboarding.skipAll")}
+        </button>
+      </div>
+    </section>
   );
 };

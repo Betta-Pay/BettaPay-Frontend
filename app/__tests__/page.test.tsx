@@ -1,7 +1,7 @@
 /* eslint-disable react/display-name, @typescript-eslint/no-explicit-any */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import LandingPage from '@/app/page';
+import LandingPage from '@/app/(marketing)/page';
 
 // Mock translations
 jest.mock('@/lib/i18n/useAppTranslation', () => ({
@@ -30,16 +30,22 @@ jest.mock('@/lib/i18n/useAppTranslation', () => ({
 
 // Mock next/link
 jest.mock('next/link', () => {
-  return ({ children, href }: any) => {
+  return ({ children, href }: React.PropsWithChildren<{ href?: string }>) => {
     return <a href={href}>{children}</a>;
   };
 });
 
-// Mock Header and Footer to isolate the page test
-jest.mock('@/components/layout', () => {
-  const MockLayout = () => <div data-testid="layout-component" />;
-  return { Header: MockLayout, Footer: MockLayout };
-});
+// Mock Header and Footer to isolate the page test. The landing page
+// deep-imports these (not the `@/components/layout` barrel) to keep the app
+// shell out of the public bundle — see docs/bundle-analysis.md.
+jest.mock('@/components/layout/Header', () => ({
+  __esModule: true,
+  default: () => <div data-testid="layout-component" />,
+}));
+jest.mock('@/components/layout/Footer', () => ({
+  __esModule: true,
+  default: () => <div data-testid="layout-component" />,
+}));
 
 describe('Landing Page Integration Tests', () => {
   beforeEach(() => {

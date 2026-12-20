@@ -1,7 +1,18 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { WalletActivityHistory } from '@/components/wallet/WalletActivityHistory';
 import { useWalletStore } from '@/lib/store/walletStore';
+import { useAuthStore } from '@/lib/store/authStore';
+
+function createWrapper() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  return function Wrapper({ children }: { children: React.ReactNode }) {
+    return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  };
+}
 
 // Mock tanstack virtual
 jest.mock('@tanstack/react-virtual', () => ({
@@ -20,12 +31,17 @@ jest.mock('@tanstack/react-virtual', () => ({
 describe('WalletActivityHistory (Issue #570)', () => {
   const originalFetch = global.fetch;
 
+  const ACTIVE_ACCOUNT = 'GB22222222222222222222222222222222222222222222222222222222';
+  const SECOND_ACCOUNT = `GA${'A'.repeat(54)}`;
+
   beforeEach(() => {
     jest.clearAllMocks();
+    // The component reads the active account from the store (issue #761).
     useWalletStore.setState({
-      address: null,
+      address: ACTIVE_ACCOUNT,
       network: 'testnet',
     });
+    useAuthStore.setState({ user: null });
   });
 
   afterEach(() => {
@@ -33,7 +49,11 @@ describe('WalletActivityHistory (Issue #570)', () => {
   });
 
   it('renders "Wallet not connected" empty state when no address is present', () => {
-    render(<WalletActivityHistory />);
+    // The store seeds an address in beforeEach so the history tests work;
+    // this test exercises the no-account branch instead.
+    useWalletStore.setState({ address: null });
+
+    render(<WalletActivityHistory />, { wrapper: createWrapper() });
 
     expect(screen.getByText('Wallet not connected')).toBeInTheDocument();
     expect(
@@ -63,7 +83,8 @@ describe('WalletActivityHistory (Issue #570)', () => {
     } as Response);
 
     render(
-      <WalletActivityHistory address="GB22222222222222222222222222222222222222222222222222222222" />
+      <WalletActivityHistory />,
+      { wrapper: createWrapper() },
     );
 
     await waitFor(() => {
@@ -77,6 +98,25 @@ describe('WalletActivityHistory (Issue #570)', () => {
     );
   });
 
+  it('follows the store when another account is selected (no prop drilling)', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ _embedded: { records: [] } }),
+    } as Response);
+
+    render(<WalletActivityHistory />, { wrapper: createWrapper() });
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+
+    act(() => {
+      useWalletStore.setState({ address: SECOND_ACCOUNT });
+    });
+
+    await waitFor(() => {
+      const urls = (global.fetch as jest.Mock).mock.calls.map((call) => String(call[0]));
+      expect(urls.some((url) => url.includes(SECOND_ACCOUNT))).toBe(true);
+    });
+  });
+
   it('renders "No wallet activity yet" when account has no on-chain payments', async () => {
     global.fetch = jest.fn().mockResolvedValueOnce({
       ok: true,
@@ -86,7 +126,8 @@ describe('WalletActivityHistory (Issue #570)', () => {
     } as Response);
 
     render(
-      <WalletActivityHistory address="GB22222222222222222222222222222222222222222222222222222222" />
+      <WalletActivityHistory />,
+      { wrapper: createWrapper() },
     );
 
     await waitFor(() => {
@@ -102,7 +143,8 @@ describe('WalletActivityHistory (Issue #570)', () => {
     } as Response);
 
     render(
-      <WalletActivityHistory address="GB22222222222222222222222222222222222222222222222222222222" />
+      <WalletActivityHistory />,
+      { wrapper: createWrapper() },
     );
 
     await waitFor(() => {

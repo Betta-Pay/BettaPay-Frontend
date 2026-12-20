@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@/components/ui';
 import { Input } from '@/components/ui';
@@ -14,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useAppTranslation } from '@/lib/i18n/useAppTranslation';
 import {
   Card,
   CardContent,
@@ -48,16 +49,21 @@ export function ProfileEditor({
   isSubmitting = false,
 }: ProfileEditorProps) {
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { i18n } = useAppTranslation();
 
   const {
     register,
     handleSubmit,
     setValue,
-    watch,
+    trigger,
+    control,
     reset,
-    formState: { errors, isDirty },
+    formState: { errors, isDirty, isValid, isSubmitting: isFormSubmitting },
   } = useForm<MerchantProfileFormValues>({
+    mode: 'onBlur',
+    reValidateMode: 'onChange',
     resolver: zodResolver(merchantProfileSchema),
     defaultValues: {
       businessName: '',
@@ -71,7 +77,7 @@ export function ProfileEditor({
     },
   });
 
-  const businessTypeValue = watch('businessType');
+  const isSaving = isSubmitting || isFormSubmitting;
 
   useEffect(() => {
     if (initialData) {
@@ -89,12 +95,10 @@ export function ProfileEditor({
     }
   }, [initialData, reset]);
 
-  // Warn the user if they try to leave via browser back/close with unsaved changes.
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       if (isDirty) {
         e.preventDefault();
-        // Modern browsers ignore the custom message but still show the prompt.
         e.returnValue = '';
       }
     };
@@ -126,22 +130,15 @@ export function ProfileEditor({
     }
   }, [setValue]);
 
-  const handleBusinessTypeChange = useCallback(
-    (value: MerchantProfileFormValues['businessType'] | null) => {
-      if (!value) return;
-      setValue('businessType', value, {
-        shouldValidate: true,
-        shouldDirty: true,
-      });
-    },
-    [setValue]
-  );
-
   const onFormSubmit = useCallback(
     async (data: MerchantProfileFormValues) => {
-      await onSubmit(data);
-      // Reset dirty state after a successful save so the guard clears.
-      reset(data);
+      setSubmitError(null);
+      try {
+        await onSubmit(data);
+        reset(data);
+      } catch (error) {
+        setSubmitError(error instanceof Error ? error.message : 'Failed to update profile — please try again');
+      }
     },
     [onSubmit, reset]
   );
@@ -184,15 +181,14 @@ export function ProfileEditor({
           <Building2 className="w-4 h-4 text-primary" />
           Business Profile
           {isDirty && (
-            <span className="ml-2 text-xs font-normal text-warning bg-warning/10 border border-warning/20 px-2 py-0.5 rounded-full">
+            <span role="status" className="ml-2 text-xs font-normal text-warning bg-warning/10 border border-warning/20 px-2 py-0.5 rounded-full">
               Unsaved changes
             </span>
           )}
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <form onSubmit={handleSubmit(onFormSubmit)} className="space-y-6">
-          {/* Logo Upload */}
+        <form onSubmit={handleSubmit(onFormSubmit)} noValidate className="space-y-6">
           <div className="space-y-1.5">
             <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
               Business Logo
@@ -200,6 +196,7 @@ export function ProfileEditor({
             <div className="flex items-center gap-4">
               <div className="w-20 h-20 rounded-xl border-2 border-dashed border-border bg-muted flex items-center justify-center overflow-hidden flex-shrink-0">
                 {logoPreview ? (
+                  // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={logoPreview}
                     alt="Logo preview"
@@ -223,7 +220,7 @@ export function ProfileEditor({
                   variant="outline"
                   size="sm"
                   onClick={() => fileInputRef.current?.click()}
-                  disabled={isSubmitting}
+                  disabled={isSaving}
                   className="rounded-xl"
                 >
                   <Upload className="w-3.5 h-3.5 mr-1.5" />
@@ -235,181 +232,232 @@ export function ProfileEditor({
                     variant="ghost"
                     size="sm"
                     onClick={handleRemoveLogo}
-                    disabled={isSubmitting}
+                    disabled={isSaving}
                     className="rounded-xl text-destructive hover:text-destructive hover:bg-destructive/10"
                   >
                     <X className="w-3.5 h-3.5 mr-1.5" />
                     Remove
                   </Button>
                 )}
-                <p className="text-xs text-muted-foreground">
-                  PNG, JPG, SVG or WebP. Max 2MB.
-                </p>
-                {/* TODO: Integrate with cloud storage for production uploads */}
+                <p className="text-xs text-muted-foreground">PNG, JPG, SVG or WebP. Max 2MB.</p>
               </div>
             </div>
             {errors.logoUrl && (
-              <p className="text-xs text-destructive mt-1">
+              <p id="profile-logoUrl-error" role="alert" className="text-xs text-destructive mt-1">
                 {errors.logoUrl.message}
               </p>
             )}
           </div>
 
-          {/* Form Fields Grid */}
           <div className="grid gap-4 sm:grid-cols-2">
-            {/* Business Name */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              <Label htmlFor="profile-businessName" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Business Name <span className="text-destructive">*</span>
               </Label>
               <Input
-                {...register('businessName')}
-                aria-invalid={errors.businessName ? 'true' : 'false'}
+                {...register('businessName', { onBlur: () => { void trigger('businessName'); } })}
+                id="profile-businessName"
+                aria-describedby={errors.businessName ? 'profile-businessName-error' : undefined}
+                aria-invalid={!!errors.businessName}
                 placeholder="Enter business name"
                 className="h-10 border-border rounded-xl bg-card text-sm"
-                disabled={isSubmitting}
+                disabled={isSaving}
               />
               {errors.businessName && (
-                <p className="text-xs text-destructive mt-1">
+                <p id="profile-businessName-error" role="alert" className="text-xs text-destructive mt-1">
                   {errors.businessName.message}
                 </p>
               )}
             </div>
 
-            {/* Business Type */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              <Label htmlFor="profile-businessType" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Business Type <span className="text-destructive">*</span>
               </Label>
-              <Select
-                value={businessTypeValue}
-                onValueChange={handleBusinessTypeChange}
-                disabled={isSubmitting}
-              >
-                <SelectTrigger className="w-full h-10 border-border rounded-xl bg-card text-sm">
-                  <SelectValue placeholder="Select business type" />
-                </SelectTrigger>
-                <SelectContent>
-                  {BUSINESS_TYPE_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Controller
+                name="businessType"
+                control={control}
+                render={({ field }) => (
+                  <Select
+                    value={field.value}
+                    onValueChange={(value) => { field.onChange(value); void trigger('businessType'); }}
+                    disabled={isSaving}
+                  >
+                    <SelectTrigger
+                      id="profile-businessType"
+                      aria-invalid={!!errors.businessType}
+                      ref={field.ref}
+                      onBlur={() => { field.onBlur(); void trigger('businessType'); }}
+                      aria-describedby={errors.businessType ? 'profile-businessType-error' : undefined}
+                      className="w-full h-10 border-border rounded-xl bg-card text-sm"
+                    >
+                      <SelectValue placeholder="Select business type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {BUSINESS_TYPE_OPTIONS.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
               {errors.businessType && (
-                <p className="text-xs text-destructive mt-1">
+                <p id="profile-businessType-error" role="alert" className="text-xs text-destructive mt-1">
                   {errors.businessType.message}
                 </p>
               )}
             </div>
 
-            {/* Country */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              <Label htmlFor="profile-country" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Country <span className="text-destructive">*</span>
               </Label>
-              <Input
-                {...register('country')}
-                aria-invalid={errors.country ? 'true' : 'false'}
-                placeholder="e.g. Nigeria"
-                className="h-10 border-border rounded-xl bg-card text-sm"
-                disabled={isSubmitting}
+              <Controller
+                name="country"
+                control={control}
+                render={({ field }) => {
+                  const locale = i18n.language ?? 'en';
+                  const COUNTRY_CODES = [
+                    'NG', 'GH', 'KE', 'ZA', 'US', 'GB', 'CA', 'FR', 'PT', 'SE'
+                  ];
+
+                  let displayName: Intl.DisplayNames | null = null;
+                  try {
+                    displayName = new Intl.DisplayNames([locale], { type: 'region' });
+                  } catch {
+                    displayName = new Intl.DisplayNames(['en'], { type: 'region' });
+                  }
+
+                  return (
+                    <Select
+                      value={field.value || null}
+                      onValueChange={(val) => { field.onChange(val ?? ''); void trigger('country'); }}
+                      disabled={isSaving}
+                    >
+                      <SelectTrigger
+                        id="profile-country"
+                        ref={field.ref}
+                        onBlur={() => { field.onBlur(); void trigger('country'); }}
+                        aria-describedby={errors.country ? 'profile-country-error' : undefined}
+                        className="w-full h-10 border-border rounded-xl bg-card text-sm"
+                        aria-invalid={!!errors.country}
+                      >
+                        <SelectValue placeholder="Select your country" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {COUNTRY_CODES.map((code) => (
+                          <SelectItem key={code} value={code}>
+                            {displayName?.of(code) ?? code}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  );
+                }}
               />
               {errors.country && (
-                <p className="text-xs text-destructive mt-1">
+                <p id="profile-country-error" role="alert" className="text-xs text-destructive mt-1">
                   {errors.country.message}
                 </p>
               )}
             </div>
 
-            {/* Industry */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              <Label htmlFor="profile-industry" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Industry <span className="text-destructive">*</span>
               </Label>
               <Input
-                {...register('industry')}
-                aria-invalid={errors.industry ? 'true' : 'false'}
+                {...register('industry', { onBlur: () => { void trigger('industry'); } })}
+                id="profile-industry"
+                aria-describedby={errors.industry ? 'profile-industry-error' : undefined}
+                aria-invalid={!!errors.industry}
                 placeholder="e.g. Fintech, E-commerce"
                 className="h-10 border-border rounded-xl bg-card text-sm"
-                disabled={isSubmitting}
+                disabled={isSaving}
               />
               {errors.industry && (
-                <p className="text-xs text-destructive mt-1">
+                <p id="profile-industry-error" role="alert" className="text-xs text-destructive mt-1">
                   {errors.industry.message}
                 </p>
               )}
             </div>
 
-            {/* Website URL */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              <Label htmlFor="profile-websiteUrl" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Website URL
               </Label>
               <Input
-                {...register('websiteUrl')}
+                {...register('websiteUrl', { onBlur: () => { void trigger('websiteUrl'); } })}
+                id="profile-websiteUrl"
+                aria-describedby={errors.websiteUrl ? 'profile-websiteUrl-error' : undefined}
                 type="url"
-                aria-invalid={errors.websiteUrl ? 'true' : 'false'}
+                aria-invalid={!!errors.websiteUrl}
                 placeholder="https://example.com"
                 className="h-10 border-border rounded-xl bg-card text-sm"
-                disabled={isSubmitting}
+                disabled={isSaving}
               />
               {errors.websiteUrl && (
-                <p className="text-xs text-destructive mt-1">
+                <p id="profile-websiteUrl-error" role="alert" className="text-xs text-destructive mt-1">
                   {errors.websiteUrl.message}
                 </p>
               )}
             </div>
 
-            {/* Contact Email */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              <Label htmlFor="profile-contactEmail" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Contact Email <span className="text-destructive">*</span>
               </Label>
               <Input
-                {...register('contactEmail')}
+                {...register('contactEmail', { onBlur: () => { void trigger('contactEmail'); } })}
+                id="profile-contactEmail"
+                aria-describedby={errors.contactEmail ? 'profile-contactEmail-error' : undefined}
                 type="email"
-                aria-invalid={errors.contactEmail ? 'true' : 'false'}
+                aria-invalid={!!errors.contactEmail}
                 placeholder="contact@example.com"
                 className="h-10 border-border rounded-xl bg-card text-sm"
-                disabled={isSubmitting}
+                disabled={isSaving}
               />
               {errors.contactEmail && (
-                <p className="text-xs text-destructive mt-1">
+                <p id="profile-contactEmail-error" role="alert" className="text-xs text-destructive mt-1">
                   {errors.contactEmail.message}
                 </p>
               )}
             </div>
 
-            {/* Phone Number */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              <Label htmlFor="profile-phoneNumber" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Phone Number
               </Label>
               <Input
-                {...register('phoneNumber')}
+                {...register('phoneNumber', { onBlur: () => { void trigger('phoneNumber'); } })}
+                id="profile-phoneNumber"
+                aria-describedby={errors.phoneNumber ? 'profile-phoneNumber-error' : undefined}
                 type="tel"
-                aria-invalid={errors.phoneNumber ? 'true' : 'false'}
+                aria-invalid={!!errors.phoneNumber}
                 placeholder="+234 800 000 0000"
                 className="h-10 border-border rounded-xl bg-card text-sm"
-                disabled={isSubmitting}
+                disabled={isSaving}
               />
               {errors.phoneNumber && (
-                <p className="text-xs text-destructive mt-1">
+                <p id="profile-phoneNumber-error" role="alert" className="text-xs text-destructive mt-1">
                   {errors.phoneNumber.message}
                 </p>
               )}
             </div>
           </div>
 
-          {/* Submit — disabled until the form has unsaved changes */}
+          {submitError && (
+            <p role="alert" className="text-sm text-destructive">{submitError}</p>
+          )}
+
           <Button
             type="submit"
-            disabled={!isDirty || isSubmitting}
+            disabled={!isDirty || !isValid || isSaving}
             className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-xl h-10 px-6 text-sm disabled:opacity-50"
           >
-            {isSubmitting ? (
+            {isSaving ? (
               <>
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                 Saving...

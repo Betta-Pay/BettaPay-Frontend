@@ -1,29 +1,41 @@
 'use client';
 
 import { useEffect, useCallback, useRef, useState } from 'react';
+import { useAuthStore } from '@/lib/store/authStore';
+import { csrfHeader } from '@/lib/utils/csrf';
 
 const ACTIVITY_EVENTS = ['mousedown', 'mousemove', 'keydown', 'scroll', 'click', 'touchstart'] as const;
 
-interface UseSessionTimeoutOptions {
-  /** Inactivity threshold in ms before showing warning (default: 30 min) */
+export const MOUSEMOVE_THROTTLE_MS = 1000;
+
+export interface UseSessionTimeoutOptions {
+  /** Inactivity threshold in ms before showing warning (default: 25 min) */
   timeoutMs?: number;
   /** Grace period in ms after warning before auto-logout (default: 5 min) */
   gracePeriodMs?: number;
+  /** Optional server authoritative expiration timestamp (in ms) */
+  serverExpiresAt?: number | null;
   /** Called when the session has timed out */
   onTimeout: () => void;
 }
 
-interface UseSessionTimeoutReturn {
+export interface UseSessionTimeoutReturn {
   /** Whether the warning modal should be shown */
   showWarning: boolean;
-  /** Seconds remaining in the grace period */
+  /** Seconds remaining in the grace period / session deadline */
   secondsRemaining: number;
-  /** Dismiss the warning and reset the timer */
+  /** Whether currently in the final minute of the grace period */
+  isLastMinute: boolean;
+  /** Whether an extension request is in flight */
+  isExtending: boolean;
+  /** Dismiss the warning and reset the timer locally */
   dismissWarning: () => void;
+  /** Call the backend refresh API to update the server authoritative deadline */
+  extendSession: () => Promise<boolean>;
 }
 
 export function useSessionTimeout({
-  timeoutMs = 30 * 60 * 1000,
+  timeoutMs = 25 * 60 * 1000,
   gracePeriodMs = 5 * 60 * 1000,
   onTimeout,
 }: UseSessionTimeoutOptions): UseSessionTimeoutReturn {
@@ -31,11 +43,13 @@ export function useSessionTimeout({
   const [secondsRemaining, setSecondsRemaining] = useState(
     Math.floor(gracePeriodMs / 1000)
   );
+  const [isExtending, setIsExtending] = useState(false);
 
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const graceRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const onTimeoutRef = useRef(onTimeout);
   onTimeoutRef.current = onTimeout;
+  const lastMouseMoveRef = useRef<number>(0);
 
   const clearAllTimers = useCallback(() => {
     if (timeoutRef.current) {
@@ -48,21 +62,24 @@ export function useSessionTimeout({
     }
   }, []);
 
-  const startGracePeriod = useCallback(() => {
-    const graceSeconds = Math.floor(gracePeriodMs / 1000);
-    setSecondsRemaining(graceSeconds);
+  const startGracePeriod = useCallback((deadlineMs?: number) => {
+    const targetExpiry = deadlineMs || Date.now() + gracePeriodMs;
 
-    graceRef.current = setInterval(() => {
-      setSecondsRemaining((prev) => {
-        if (prev <= 1) {
-          clearAllTimers();
-          setShowWarning(false);
-          onTimeoutRef.current();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    const updateCountdown = () => {
+      const now = Date.now();
+      const remainingSecs = Math.max(0, Math.ceil((targetExpiry - now) / 1000));
+      setSecondsRemaining(remainingSecs);
+
+      if (remainingSecs <= 0) {
+        clearAllTimers();
+        setShowWarning(false);
+        onTimeoutRef.current();
+      }
+    };
+
+    updateCountdown();
+    if (graceRef.current) clearInterval(graceRef.current);
+    graceRef.current = setInterval(updateCountdown, 1000);
   }, [gracePeriodMs, clearAllTimers]);
 
   const resetTimer = useCallback(() => {
@@ -80,12 +97,66 @@ export function useSessionTimeout({
     resetTimer();
   }, [resetTimer]);
 
+  const extendSession = useCallback(async (): Promise<boolean> => {
+    setIsExtending(true);
+    try {
+      const res = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...csrfHeader() },
+        credentials: 'include',
+      });
+
+      // The refresh token itself is invalid — this is a real logout, not a
+      // failed extension. Let the caller's onTimeout run once (issue #487:
+      // "redirect to login once, without toast spam").
+      if (res.status === 401) {
+        clearAllTimers();
+        setShowWarning(false);
+        onTimeoutRef.current();
+        return false;
+      }
+
+      if (!res.ok) {
+        throw new Error('Failed to refresh session');
+      }
+
+      const data = await res.json().catch(() => ({}));
+      // A real rotation returns the new access token — propagate it into the
+      // auth store so API calls stop tripping the local expiry pre-check
+      // (issue #487).
+      if (data.refreshed && typeof data.token === 'string' && data.token.length > 0) {
+        useAuthStore.getState().setToken(data.token);
+      }
+      resetTimer();
+      return true;
+    } catch (err) {
+      console.error('[SessionTimeout] Failed to extend session:', err);
+      return false;
+    } finally {
+      setIsExtending(false);
+    }
+  }, [resetTimer, clearAllTimers]);
+
+  const showWarningRef = useRef(showWarning);
+  showWarningRef.current = showWarning;
+
   // Set up activity listeners and initial timer
   useEffect(() => {
     resetTimer();
 
-    const handleActivity = () => {
-      // Reset timer on any activity, whether modal is showing or not
+    const handleActivity = (event: Event) => {
+      // Only reset timer on activity if modal is NOT showing
+      // (when modal is showing, user must explicitly extend/re-auth)
+      if (showWarningRef.current) return;
+
+      if (event.type === 'mousemove') {
+        const now = Date.now();
+        if (now - lastMouseMoveRef.current < MOUSEMOVE_THROTTLE_MS) {
+          return;
+        }
+        lastMouseMoveRef.current = now;
+      }
+
       resetTimer();
     };
 
@@ -101,5 +172,15 @@ export function useSessionTimeout({
     };
   }, [resetTimer, clearAllTimers]);
 
-  return { showWarning, secondsRemaining, dismissWarning };
+  const isLastMinute = secondsRemaining <= 60 && secondsRemaining > 0;
+
+  return {
+    showWarning,
+    secondsRemaining,
+    isLastMinute,
+    isExtending,
+    dismissWarning,
+    extendSession,
+  };
 }
+

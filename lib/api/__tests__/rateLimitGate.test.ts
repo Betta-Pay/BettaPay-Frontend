@@ -1,22 +1,36 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-require-imports */
+/* eslint-disable @typescript-eslint/no-require-imports */
 import type { AxiosInstance } from 'axios';
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() { return store.size; },
+    clear() { store.clear(); },
+    getItem(key: string) { return store.get(key) ?? null; },
+    setItem(key: string, value: string) { store.set(key, value); },
+    removeItem(key: string) { store.delete(key); },
+    key(index: number) { return Array.from(store.keys())[index] ?? null; },
+  };
+}
 
 // Verifies that an open rate-limit window — including one broadcast from
 // another tab — holds requests back locally instead of firing them into a
 // limit the user is already waiting out.
 describe('axios rate-limit gate', () => {
   let apiClient: AxiosInstance;
-  let store: any;
+  let store: ReturnType<typeof import("@/lib/store/rateLimitStore").createRateLimitStore>;
   let dispatched: string[];
+  let memStorage: Storage;
 
   beforeEach(() => {
     jest.resetModules();
-    localStorage.clear();
+    memStorage = createMemoryStorage();
+    Object.defineProperty(globalThis, 'localStorage', { value: memStorage, writable: true });
     dispatched = [];
 
     const axios = require('axios');
-    axios.defaults.adapter = (config: any) => {
-      dispatched.push(config.url);
+    axios.defaults.adapter = (config: import("axios").InternalAxiosRequestConfig) => {
+      dispatched.push(config.url ?? '');
       return Promise.resolve({
         data: { ok: true },
         status: 200,

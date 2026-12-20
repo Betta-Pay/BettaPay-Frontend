@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -13,8 +12,16 @@ jest.mock('@/lib/api/hooks', () => ({
   usePayments: () => ({ data: mockPayments, isLoading: false, error: null, refetch: jest.fn() }),
 }));
 
+// The page syncs its filters/pagination with the URL, so it needs the app
+// router hooks that are only available inside a mounted Next.js router.
+jest.mock('next/navigation', () => ({
+  usePathname: () => '/transactions',
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 jest.mock('@/lib/store/offlineStore', () => ({
-  useOfflineStore: (selector: any) => selector({ isOnline: true }),
+  useOfflineStore: (selector: (state: { isOnline: boolean }) => unknown) => selector({ isOnline: true }),
 }));
 
 jest.mock('@tanstack/react-virtual', () => ({
@@ -37,19 +44,19 @@ jest.mock('@/components/ui', () => {
   const actual = jest.requireActual('@/components/ui');
   return {
     ...actual,
-    Select: ({ value, onValueChange, children }: any) => (
+    Select: ({ value, onValueChange, children }: React.PropsWithChildren<{ value?: string; onValueChange?: (v: string) => void }>) => (
       <select
         aria-label="select"
         value={value}
-        onChange={(e) => onValueChange(e.target.value)}
+        onChange={(e) => onValueChange?.(e.target.value)}
       >
         {children}
       </select>
     ),
     SelectTrigger: () => null,
     SelectValue: () => null,
-    SelectContent: ({ children }: any) => <>{children}</>,
-    SelectItem: ({ value, children }: any) => <option value={value}>{children}</option>,
+    SelectContent: ({ children }: React.PropsWithChildren<Record<string, unknown>>) => <>{children}</>,
+    SelectItem: ({ value, children }: React.PropsWithChildren<{ value?: string }>) => <option value={value}>{children}</option>,
   };
 });
 

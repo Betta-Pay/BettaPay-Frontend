@@ -1,18 +1,20 @@
 /**
  * __tests__/ExportMenu.test.tsx
  *
- * Unit tests for the shared `ExportMenu` CSV component:
+ * Unit tests for the shared `ExportMenu` dropdown component:
+ *  - keyboard navigation and accessible menu item labels for CSV, PDF, and JSON
  *  - exports exactly the rows passed (the filtered dataset)
  *  - escapes commas / quotes / newlines per RFC 4180 and emits a UTF-8 BOM
  *  - keeps numeric cells raw for spreadsheet friendliness
- *  - reports "Nothing to export" when the dataset is empty
- *  - shows a "Preparing…" state and completes for large (chunked) exports
- *  - names the downloaded file bettapay_<filename>_<date>.csv
+ *  - exports valid JSON and PDF files with bettapay_<filename>_<date>.<ext>
+ *  - shows disabled reason tooltips for disabled triggers, empty rows, and per-format locks
+ *  - shows a "Preparing…" loading indicator during export generation
  */
 
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { ExportMenu } from '@/components/shared/ExportMenu';
+import userEvent from '@testing-library/user-event';
+import { ExportMenu, serializeCell } from '@/components/shared/ExportMenu';
 import { useNotify } from '@/lib/hooks/useNotify';
 
 // ── useNotify ────────────────────────────────────────────────────────────────
@@ -20,6 +22,26 @@ jest.mock('@/lib/hooks/useNotify', () => ({
   useNotify: jest.fn(),
 }));
 const mockUseNotify = useNotify as jest.Mock;
+
+// ── jsPDF + jspdf-autotable ──────────────────────────────────────────────────
+const mockPdfText = jest.fn();
+const mockPdfOutput = jest.fn(() => new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
+const mockAutoTable = jest.fn();
+
+jest.mock('jspdf', () => ({
+  jsPDF: jest.fn().mockImplementation(() => ({
+    setFont: jest.fn(),
+    setFontSize: jest.fn(),
+    setTextColor: jest.fn(),
+    text: mockPdfText,
+    output: mockPdfOutput,
+  })),
+}));
+
+jest.mock('jspdf-autotable', () => ({
+  __esModule: true,
+  default: (...args: unknown[]) => mockAutoTable(...args),
+}));
 
 // ── Browser download plumbing ────────────────────────────────────────────────
 let lastBlob: Blob | null = null;
@@ -59,9 +81,6 @@ beforeEach(() => {
 });
 
 async function readBlobText(blob: Blob): Promise<string> {
-  // jsdom's Blob lacks .text()/.arrayBuffer(), and FileReader.readAsText
-  // strips a leading BOM — read as an ArrayBuffer and decode manually with
-  // ignoreBOM so the test can assert on the BOM itself.
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -73,7 +92,34 @@ async function readBlobText(blob: Blob): Promise<string> {
 }
 
 describe('ExportMenu', () => {
-  it('exports exactly the rows passed (the filtered dataset), not a page slice', async () => {
+  it('opens the dropdown via keyboard and exposes accessible CSV/PDF/JSON items', async () => {
+    const user = userEvent.setup();
+    render(
+      <ExportMenu
+        filename="transactions"
+        headers={['Date', 'Payer', 'Status']}
+        rows={[['2026-08-01', 'GAAA1111', 'completed']]}
+      />,
+    );
+
+    const trigger = screen.getByRole('button', { name: /^export$/i });
+    trigger.focus();
+    await user.keyboard('{Enter}');
+
+    const csvItem = await screen.findByRole('menuitem', { name: /export as csv/i });
+    const pdfItem = screen.getByRole('menuitem', { name: /export as pdf/i });
+    const jsonItem = screen.getByRole('menuitem', { name: /export as json/i });
+
+    expect(csvItem).toBeInTheDocument();
+    expect(pdfItem).toBeInTheDocument();
+    expect(jsonItem).toBeInTheDocument();
+
+    await user.keyboard('{ArrowDown}');
+    expect(document.activeElement).toHaveAttribute('role', 'menuitem');
+  });
+
+  it('exports exactly the rows passed (the filtered dataset) as CSV', async () => {
+    const user = userEvent.setup();
     render(
       <ExportMenu
         filename="transactions"
@@ -85,43 +131,47 @@ describe('ExportMenu', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    await user.click(screen.getByRole('button', { name: /^export$/i }));
+    await user.click(await screen.findByRole('menuitem', { name: /export as csv/i }));
+
     await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Exported 2 rows'));
 
     const text = await readBlobText(lastBlob as Blob);
     expect(text).toContain('"Date","Payer","Status"');
     expect(text).toContain('"2026-08-01","GAAA1111","completed"');
     expect(text).toContain('"2026-08-02","GBBB2222","pending"');
-    expect(text.split('\n')).toHaveLength(3); // header + 2 rows, no extra rows
+    expect(text.split('\n')).toHaveLength(3);
   });
 
   it('escapes commas, quotes and newlines, keeps numbers raw, and emits a UTF-8 BOM', async () => {
+    const user = userEvent.setup();
     render(
       <ExportMenu
         filename="payments"
         headers={['Label', 'Note', 'Amount', 'Empty']}
         rows={[[
-          'Consulting, Q3',          // embedded comma
-          'she said "hi"',           // embedded quotes
-          'line one\nline two',      // embedded newline
-          null,                      // null cell → empty string
+          'Consulting, Q3',
+          'she said "hi"',
+          'line one\nline two',
+          null,
         ]]}
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    await user.click(screen.getByRole('button', { name: /^export$/i }));
+    await user.click(await screen.findByRole('menuitem', { name: /export as csv/i }));
     await waitFor(() => expect(notify.success).toHaveBeenCalled());
 
     const text = await readBlobText(lastBlob as Blob);
-    // BOM first so Excel detects UTF-8
     expect(text.startsWith('\ufeff')).toBe(true);
     expect(text).toContain('"Consulting, Q3"');
     expect(text).toContain('"she said ""hi"""');
     expect(text).toContain('"line one\nline two"');
-    expect(text).toContain('""'); // null → empty quoted cell
+    expect(text).toContain('""');
   });
 
-  it('keeps numeric cells raw so spreadsheets treat them as numbers', async () => {
+  it('keeps numeric cells raw in CSV so spreadsheets treat them as numbers', async () => {
+    const user = userEvent.setup();
     render(
       <ExportMenu
         filename="settlements"
@@ -130,45 +180,97 @@ describe('ExportMenu', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    await user.click(screen.getByRole('button', { name: /^export$/i }));
+    await user.click(await screen.findByRole('menuitem', { name: /export as csv/i }));
     await waitFor(() => expect(notify.success).toHaveBeenCalled());
 
     const text = await readBlobText(lastBlob as Blob);
     expect(text).toContain('1500.5,true');
   });
 
-  it('downloads the file as bettapay_<filename>_<date>.csv', async () => {
+  it('exports structured JSON with bettapay_<filename>_<date>.json', async () => {
+    const user = userEvent.setup();
     render(
       <ExportMenu
         filename="transactions"
-        headers={['Date']}
-        rows={[['2026-08-01']]}
+        headers={['Date', 'Amount']}
+        rows={[['2026-08-01', 150]]}
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
-    await waitFor(() => expect(notify.success).toHaveBeenCalled());
+    await user.click(screen.getByRole('button', { name: /^export$/i }));
+    await user.click(await screen.findByRole('menuitem', { name: /export as json/i }));
 
-    expect(lastAnchor?.download).toMatch(/^bettapay_transactions_\d{4}-\d{2}-\d{2}\.csv$/);
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Exported 1 rows as JSON'));
+    expect(lastAnchor?.download).toMatch(/^bettapay_transactions_\d{4}-\d{2}-\d{2}\.json$/);
+
+    const text = await readBlobText(lastBlob as Blob);
+    expect(JSON.parse(text)).toEqual([{ Date: '2026-08-01', Amount: 150 }]);
+  });
+
+  it('exports a PDF table document with bettapay_<filename>_<date>.pdf', async () => {
+    const user = userEvent.setup();
+    render(
+      <ExportMenu
+        filename="transactions"
+        headers={['Date', 'Status']}
+        rows={[['2026-08-01', 'completed']]}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /^export$/i }));
+    await user.click(await screen.findByRole('menuitem', { name: /export as pdf/i }));
+
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Exported 1 rows as PDF'));
+    expect(mockAutoTable).toHaveBeenCalled();
+    expect(lastAnchor?.download).toMatch(/^bettapay_transactions_\d{4}-\d{2}-\d{2}\.pdf$/);
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock');
   });
 
-  it('shows an error toast and does not download when there is nothing to export', async () => {
+  it('disables format items with an accessible reason when there is nothing to export', async () => {
+    const user = userEvent.setup();
     render(
       <ExportMenu
         filename="transactions"
         headers={['Date']}
         rows={[]}
+        emptyReason="No matching transactions"
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /export csv/i }));
+    await user.click(screen.getByRole('button', { name: /^export$/i }));
 
-    expect(notify.error).toHaveBeenCalledWith('Nothing to export');
+    const csvItem = await screen.findByRole('menuitem', {
+      name: /export as csv \(no matching transactions\)/i,
+    });
+    expect(csvItem).toHaveAttribute('aria-disabled', 'true');
     expect(createObjectURL).not.toHaveBeenCalled();
   });
 
+  it('shows a disabled reason tooltip when the trigger is disabled', async () => {
+    const user = userEvent.setup();
+    render(
+      <ExportMenu
+        filename="transactions"
+        headers={['Date']}
+        rows={[['2026-08-01']]}
+        disabled
+        disabledReason="Export unavailable while offline."
+      />,
+    );
+
+    const button = screen.getByRole('button', { name: /^export$/i });
+    expect(button).toBeDisabled();
+
+    const wrapper = screen.getByTestId('export-disabled-trigger');
+    await user.hover(wrapper);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Export unavailable while offline.',
+    );
+  });
+
   it('shows a "Preparing…" state for large exports and completes without blocking', async () => {
+    const user = userEvent.setup();
     const rows = Array.from({ length: 1200 }, (_, i) => [`row-${i}`, i]);
     render(
       <ExportMenu
@@ -180,25 +282,22 @@ describe('ExportMenu', () => {
       />,
     );
 
-    const button = screen.getByRole('button', { name: /export csv/i });
-    fireEvent.click(button);
+    await user.click(screen.getByRole('button', { name: /^export$/i }));
+    const csvItem = await screen.findByRole('menuitem', { name: /export as csv/i });
+    fireEvent.click(csvItem);
 
-    // Chunked path: the button flips to a disabled "Preparing…" state while
-    // rows are serialized asynchronously (yielding between chunks).
     await waitFor(() => expect(screen.getByText('Preparing…')).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: /preparing/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /preparing csv export/i })).toBeDisabled();
 
     await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Exported 1200 rows'));
 
     const text = await readBlobText(lastBlob as Blob);
-    expect(text.split('\n')).toHaveLength(1201); // header + every row
+    expect(text.split('\n')).toHaveLength(1201);
     expect(text).toContain('"row-0",0');
     expect(text).toContain('"row-1199",1199');
 
-    // Preparing state is cleared when done
     await waitFor(() => expect(screen.queryByText('Preparing…')).not.toBeInTheDocument());
   });
-
   it('does not trigger an export while disabled', async () => {
     render(
       <ExportMenu
@@ -209,9 +308,71 @@ describe('ExportMenu', () => {
       />,
     );
 
-    const button = screen.getByRole('button', { name: /export csv/i });
+    const button = screen.getByRole('button', { name: /^export$/i });
     expect(button).toBeDisabled();
     fireEvent.click(button);
     expect(createObjectURL).not.toHaveBeenCalled();
+  });
+
+  describe('formula injection neutralization', () => {
+    it.each([
+      ['=CMD|\'/C calc\'!A0', '"\'=CMD|\'/C calc\'!A0"'],
+      ['+12345', '"\'+12345"'],
+      ['-999', '"\'-999"'],
+      ['@SUM(A1:B2)', '"\'@SUM(A1:B2)"'],
+      ['\tindented', '"\'\tindented"'],
+      ['\rcarriage', '"\'\rcarriage"'],
+    ])('escapes formula prefix %s to %s in serializeCell', (input, expected) => {
+      expect(serializeCell(input)).toBe(expected);
+    });
+
+    it('neutralizes formula injection characters inside rendered CSV output', async () => {
+      const user = userEvent.setup();
+      render(
+        <ExportMenu
+          filename="injections"
+          headers={['Formula', 'LegitNumber', 'Tabbed', 'Carriage']}
+          rows={[[
+            '=CMD|\'/C calc\'!A0',
+            123.45,
+            '\tleading-tab',
+            '\rleading-cr',
+          ]]}
+        />,
+      );
+
+      await user.click(screen.getByRole('button', { name: /^export$/i }));
+      await user.click(await screen.findByRole('menuitem', { name: /export as csv/i }));
+      await waitFor(() => expect(notify.success).toHaveBeenCalled());
+
+      const text = await readBlobText(lastBlob as Blob);
+      expect(text).toContain('"\'=CMD|\'/C calc\'!A0"');
+      expect(text).toContain('123.45');
+      expect(text).toContain('"\'\tleading-tab"');
+      expect(text).toContain('"\'\rleading-cr"');
+    });
+  });
+
+  it('displays an error toast and clears preparing state when export fails', async () => {
+    const user = userEvent.setup();
+    createObjectURL.mockImplementationOnce(() => {
+      throw new Error('Blob creation failure');
+    });
+
+    render(
+      <ExportMenu
+        filename="transactions"
+        headers={['Date']}
+        rows={[['2026-08-01']]}
+      />,
+    );
+
+    const button = screen.getByRole('button', { name: /^export$/i });
+    await user.click(button);
+    await user.click(await screen.findByRole('menuitem', { name: /export as csv/i }));
+
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith('Failed to export CSV'));
+    expect(screen.queryByText('Preparing…')).not.toBeInTheDocument();
+    expect(button).not.toBeDisabled();
   });
 });

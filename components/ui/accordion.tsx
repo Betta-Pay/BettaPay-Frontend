@@ -32,13 +32,16 @@ function AccordionTrigger({ className, children, ...props }: AccordionPrimitive.
       <AccordionPrimitive.Trigger
         data-slot="accordion-trigger"
         className={cn(
-          "flex flex-1 items-center justify-between gap-4 py-4 text-left text-sm font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md [&[data-panel-open]>svg]:rotate-180",
+          "group/accordion-trigger flex min-h-[44px] flex-1 items-center justify-between gap-4 rounded-lg py-4 text-left text-sm font-semibold text-foreground transition-colors duration-150 hover:text-amber-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none dark:hover:text-primary [&[data-panel-open]>svg]:rotate-180",
           className
         )}
         {...props}
       >
         {children}
-        <ChevronDown className="w-4 h-4 text-muted-foreground transition-transform duration-200 flex-shrink-0" />
+        <ChevronDown
+          aria-hidden="true"
+          className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out group-hover/accordion-trigger:text-current motion-reduce:transition-none"
+        />
       </AccordionPrimitive.Trigger>
     </AccordionPrimitive.Header>
   )
@@ -48,7 +51,10 @@ function AccordionContent({ className, children, ...props }: AccordionPrimitive.
   return (
     <AccordionPrimitive.Panel
       data-slot="accordion-content"
-      className={cn("overflow-hidden pb-4 text-sm text-muted-foreground leading-relaxed", className)}
+      className={cn(
+        "overflow-hidden pb-4 text-sm leading-relaxed text-muted-foreground",
+        className
+      )}
       {...props}
     >
       {children}

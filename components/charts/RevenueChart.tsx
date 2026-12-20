@@ -13,6 +13,8 @@ import {
   Legend,
   CartesianGrid,
 } from "recharts";
+import { ChartFrame } from "@/components/charts/ChartFrame";
+import { formatNumber } from "@/lib/utils/format";
 
 /** Minimal shape this chart needs from a payment — matches `ApiPayment`. */
 export interface RevenuePayment {
@@ -30,8 +32,8 @@ export interface RevenueChartPoint {
   volume: number;
 }
 
-/** Preview data — used only when the parent supplies no payments. */
-const mockChartData: RevenueChartPoint[] = [
+/** Preview data — used only when the parent supplies no payments. Exported for testing and for RevenueChartSection to derive totals from the same source. */
+export const mockChartData: RevenueChartPoint[] = [
   { name: "Mon", total: 1200, volume: 1200 },
   { name: "Tue", total: 2100, volume: 3300 },
   { name: "Wed", total: 1800, volume: 5100 },
@@ -43,9 +45,30 @@ const mockChartData: RevenueChartPoint[] = [
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
+const MS_PER_DAY = 86_400_000;
+
+/**
+ * A series covering at most a week is identified by the day name; anything
+ * longer repeats the same seven names, so a 30D or 90D axis cannot be read.
+ * Exported for tests — the threshold is the behaviour #1135 asks for.
+ */
+export const WEEKDAY_SPAN_LIMIT = 7;
+
+const DATE_LABEL_FORMAT = { weekday: "short" } satisfies Intl.DateTimeFormatOptions;
+const CALENDAR_LABEL_FORMAT = {
+  month: "short",
+  day: "numeric",
+} satisfies Intl.DateTimeFormatOptions;
+
+/** `YYYY-MM-DD` bucket key -> local-midnight Date, so labels never shift a day. */
+const dayStart = (key: string) => new Date(`${key}T00:00:00`);
+
 /**
  * Buckets payments into calendar days, then walks the days in order to build a
  * running cumulative volume. Failed payments never count towards revenue.
+ *
+ * Labels follow the span the buckets cover, not how many of them there are: a
+ * sparse month still needs dates, because `Mon` cannot tell you which Monday.
  */
 export const aggregatePaymentsByDay = (
   payments: RevenuePayment[]
@@ -66,24 +89,32 @@ export const aggregatePaymentsByDay = (
     byDay.set(key, (byDay.get(key) ?? 0) + amount);
   }
 
+  const entries = Array.from(byDay.entries()).sort(([a], [b]) => a.localeCompare(b));
+  const spanDays =
+    entries.length > 0
+      ? Math.round(
+          (dayStart(entries[entries.length - 1][0]).getTime() -
+            dayStart(entries[0][0]).getTime()) /
+            MS_PER_DAY
+        ) + 1
+      : 0;
+  const labelFormat =
+    spanDays > WEEKDAY_SPAN_LIMIT ? CALENDAR_LABEL_FORMAT : DATE_LABEL_FORMAT;
+
   let cumulative = 0;
 
-  return Array.from(byDay.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, total]) => {
-      cumulative += total;
-      return {
-        name: new Date(`${key}T00:00:00`).toLocaleDateString("en-US", {
-          weekday: "short",
-        }),
-        total: round2(total),
-        volume: round2(cumulative),
-      };
-    });
+  return entries.map(([key, total]) => {
+    cumulative += total;
+    return {
+      name: dayStart(key).toLocaleDateString("en-US", labelFormat),
+      total: round2(total),
+      volume: round2(cumulative),
+    };
+  });
 };
 
 const formatUsd = (value: number) =>
-  `$${value.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+  `$${formatNumber(value, undefined, { maximumFractionDigits: 0 })}`;
 
 interface ChartTooltipProps {
   active?: boolean;
@@ -124,10 +155,13 @@ const ChartTooltip = ({ active, payload, label }: ChartTooltipProps) => {
 interface RevenueChartProps {
   height?: number;
   /**
-   * Payments from `usePayments`, or pre-aggregated chart points. Falls back to
-   * mock data when omitted or empty, so the chart still previews.
+   * Payments from `usePayments`, or pre-aggregated chart points.
+   * Pass `mockChartData` explicitly when a preview series is desired.
+   * An empty array renders the empty state (no silent mock fallback).
    */
   data?: RevenuePayment[] | RevenueChartPoint[];
+  /** When true, render a skeleton instead of axes/empty state. */
+  isLoading?: boolean;
 }
 
 const isAggregated = (
@@ -135,7 +169,11 @@ const isAggregated = (
 ): data is RevenueChartPoint[] =>
   data.length > 0 && (data[0] as RevenueChartPoint).name !== undefined;
 
-export default function RevenueChart({ height = 260, data }: RevenueChartProps) {
+export default function RevenueChart({
+  height = 260,
+  data,
+  isLoading = false,
+}: RevenueChartProps) {
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';
   const [isMobile, setIsMobile] = useState(false);
@@ -149,19 +187,25 @@ export default function RevenueChart({ height = 260, data }: RevenueChartProps) 
   }, []);
 
   const chartData = useMemo(() => {
-    if (!data || data.length === 0) return mockChartData;
+    // Undefined data keeps the historical preview series for callers that omit
+    // `data` entirely. Explicit `[]` is treated as empty (no silent mock swap).
+    if (data === undefined) return mockChartData;
+    if (data.length === 0) return [];
     if (isAggregated(data)) return data;
 
-    const aggregated = aggregatePaymentsByDay(data as RevenuePayment[]);
-    return aggregated.length > 0 ? aggregated : mockChartData;
+    return aggregatePaymentsByDay(data as RevenuePayment[]);
   }, [data]);
 
+  const isEmpty = !isLoading && chartData.length === 0;
+
   return (
-    <div
-      role="region"
-      aria-label="Revenue and volume chart"
-      className="w-full relative"
-      style={{ height }}
+    <ChartFrame
+      ariaLabel="Revenue and volume chart"
+      height={height}
+      isLoading={isLoading}
+      isEmpty={isEmpty}
+      emptyTitle="No revenue yet"
+      emptyDescription="Revenue will appear here once you receive completed payments."
     >
       <table className="sr-only" aria-label="Revenue and volume data table">
         <caption>Daily revenue and cumulative volume</caption>
@@ -176,14 +220,14 @@ export default function RevenueChart({ height = 260, data }: RevenueChartProps) 
           {chartData.map((row, index) => (
             <tr key={index}>
               <td>{row.name}</td>
-              <td>${row.total.toLocaleString()}</td>
-              <td>${row.volume.toLocaleString()}</td>
+              <td>${formatNumber(row.total, undefined, { maximumFractionDigits: 0 })}</td>
+              <td>${formatNumber(row.volume, undefined, { maximumFractionDigits: 0 })}</td>
             </tr>
           ))}
         </tbody>
       </table>
 
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
         <ComposedChart
           data={chartData}
           margin={{ top: 4, right: 4, bottom: 0, left: isMobile ? 0 : -16 }}
@@ -207,7 +251,7 @@ export default function RevenueChart({ height = 260, data }: RevenueChartProps) 
             tickLine={false}
             axisLine={false}
             tick={{ fill: "var(--muted-foreground)" }}
-            aria-label="Day of week"
+            aria-label="Date"
           />
           <YAxis
             stroke="var(--muted-foreground)"
@@ -247,7 +291,6 @@ export default function RevenueChart({ height = 260, data }: RevenueChartProps) 
           />
         </ComposedChart>
       </ResponsiveContainer>
-    </div>
+    </ChartFrame>
   );
 }
-

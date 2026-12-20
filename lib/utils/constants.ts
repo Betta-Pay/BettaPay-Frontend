@@ -1,7 +1,13 @@
-export const SUPPORTED_CURRENCIES = ['USDC', 'XLM', 'USDT'] as const;
+import { STELLAR_NETWORK, HORIZON_URL, USDT_CONTRACT_ID } from '@/lib/config';
 
-export const STELLAR_NETWORK = process.env.NEXT_PUBLIC_STELLAR_NETWORK || 'testnet';
-export const HORIZON_URL = process.env.NEXT_PUBLIC_STELLAR_HORIZON_URL || 'https://horizon-testnet.stellar.org';
+export { STELLAR_NETWORK, HORIZON_URL };
+
+export const SUPPORTED_SETTLEMENT_CURRENCIES = ['NGN', 'USD', 'USDC', 'GHS', 'KES', 'ZAR'] as const;
+export type SettlementCurrency = typeof SUPPORTED_SETTLEMENT_CURRENCIES[number];
+
+export const ONBOARDING_COMPLETED_KEY = 'bp_onboarded' as const;
+
+export const SUPPORTED_CURRENCIES = ['USDC', 'XLM', 'USDT'] as const;
 
 /**
  * Canonical payment status vocabulary.
@@ -84,12 +90,16 @@ export const MULTI_CURRENCY_ASSETS: Record<string, CurrencyConfig> = {
     icon: '₮',
     decimals: 7,
     stroopMultiplier: 10_000_000,
-    contractAddress: process.env.NEXT_PUBLIC_USDT_CONTRACT_ID,
+    contractAddress: USDT_CONTRACT_ID,
   },
 };
 
-export const MOCK_RATES: Record<string, number> = {
-  USDC: 1.0,
-  XLM: 0.12,
-  USDT: 0.999,
-};
+export const USE_MOCK_RATE_DATA = process.env.NEXT_PUBLIC_USE_MOCK === '1';
+
+export const MOCK_RATES: Record<string, number> = USE_MOCK_RATE_DATA
+  ? {
+      USDC: 1.0,
+      XLM: 0.12,
+      USDT: 0.999,
+    }
+  : {};

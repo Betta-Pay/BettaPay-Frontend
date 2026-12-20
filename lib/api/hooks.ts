@@ -11,6 +11,9 @@ import type {
 } from '../types';
 import { getErrorMessage } from '../utils/apiError';
 import { normalizePaymentStatus } from '../utils/constants';
+// Referenced only behind the `NODE_ENV !== 'production'` guard in
+// `useAdminStats`, so this import is tree-shaken out of production builds.
+import { MOCK_ADMIN_STATS } from './fixtures/adminStats';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -21,11 +24,20 @@ export interface ApiPayment {
   merchantId: string;
   amountUsdc: number;
   amountNgn: number | null;
+  /** ISO 4217 settlement currency. Omitted/absent means NGN (paired with `amountNgn`). */
+  fiatCurrency?: string | null;
+  /** Settlement amount in `fiatCurrency`. Only honoured when both fields are present. */
+  fiatAmount?: number | null;
   fxRate: number | null;
   status: string;
   source: string | null;
   createdAt: string;
   stellarOpId?: string | null;
+  settlementBatch?: {
+    id: string; status: string; paymentCount: number; amountUsdc: number;
+    createdAt: string; txHash?: string | null;
+  } | null;
+  feeSnapshot?: { feeBps: number; feeAmountUsdc: number; netAmountUsdc: number; source?: string } | null;
   url?: string;
   clicks?: number;
   converted?: number;
@@ -117,6 +129,8 @@ interface ItemEnvelope<T> {
 interface HookShape<T> {
   data: T;
   isLoading: boolean;
+  /** True while a background refetch is in flight (does not flip on initial load). */
+  isFetching: boolean;
   error: string | null;
   refetch: () => void;
 }
@@ -128,12 +142,27 @@ function mapQuery<T>(
   return {
     data: (result.data ?? fallback) as T,
     isLoading: result.isLoading,
+    isFetching: result.isFetching && !result.isLoading,
     error: result.isError ? getErrorMessage(result.error) : null,
     refetch: () => {
       // Fire-and-forget: the underlying call is already deduped by RQ.
       void result.refetch();
     },
   };
+}
+
+type AuditLogFilters = {
+  action?: string;
+  entityId?: string;
+  limit?: number;
+};
+
+function normalizeAuditLogFilters(filters?: AuditLogFilters): AuditLogFilters {
+  return Object.fromEntries(
+    Object.entries(filters ?? {})
+      .filter(([, value]) => value !== undefined)
+      .sort(([left], [right]) => left.localeCompare(right)),
+  ) as AuditLogFilters;
 }
 
 // Query keys are exported so callers can prefetch or invalidate caches
@@ -144,6 +173,8 @@ export const queryKeys = {
   rates: ['rates'] as const,
   authSessions: ['auth', 'sessions'] as const,
   merchant: (id?: string) => ['merchant', id ?? null] as const,
+  auditLog: (filters?: AuditLogFilters) =>
+    ['admin', 'audit', normalizeAuditLogFilters(filters)] as const,
   adminStats: ['admin', 'stats'] as const,
 };
 
@@ -197,20 +228,31 @@ export function useAuthSessions(): {
 
 // ─── useAdminStats ────────────────────────────────────────────────────────────
 
-// The admin analytics endpoint is not deployed in every environment, so these
-// figures double as the fallback rendered alongside the error banner — the
-// overview page stays readable instead of collapsing into an empty shell.
-export const MOCK_ADMIN_STATS: AdminStats = {
-  totalProcessed: 1452310.89,
-  totalProcessedChangePct: 12.5,
-  platformFees: 14523.1,
-  feeRatePct: 1.0,
-  activeMerchants: 142,
-  newMerchantsThisWeek: 12,
-  pendingKyb: 8,
-};
+// Dev-only, opt-in sample data. `/api/admin/stats` is not deployed in every
+// local environment, so `NEXT_PUBLIC_ADMIN_STATS_SAMPLE_FALLBACK=true` lets a
+// developer keep the overview readable while the service is missing. The
+// `NODE_ENV !== 'production'` half of this guard is statically false in a
+// production build, so the `MOCK_ADMIN_STATS` import below is dead-code
+// eliminated and tree-shaken out of the production bundle.
+const ADMIN_STATS_SAMPLE_FALLBACK =
+  process.env.NODE_ENV !== 'production' &&
+  process.env.NEXT_PUBLIC_ADMIN_STATS_SAMPLE_FALLBACK === 'true';
 
-export function useAdminStats(): HookShape<AdminStats> {
+export interface AdminStatsHook {
+  /** Real figures from the API, or `null` when they cannot be loaded. */
+  data: AdminStats | null;
+  isLoading: boolean;
+  error: string | null;
+  refetch: () => void;
+  /**
+   * `true` when `data` holds illustrative sample figures rather than real
+   * platform metrics. Consumers MUST surface a visible indicator when set.
+   * Always `false` in production builds.
+   */
+  isSampleData: boolean;
+}
+
+export function useAdminStats(): AdminStatsHook {
   const query = useQuery<AdminStats, Error>({
     queryKey: queryKeys.adminStats,
     queryFn: async () => {
@@ -226,7 +268,19 @@ export function useAdminStats(): HookShape<AdminStats> {
       return unwrapped;
     },
   });
-  return mapQuery(query, MOCK_ADMIN_STATS);
+
+  const isSampleData =
+    ADMIN_STATS_SAMPLE_FALLBACK && query.isError && query.data === undefined;
+
+  return {
+    data: isSampleData ? MOCK_ADMIN_STATS : (query.data ?? null),
+    isLoading: query.isLoading,
+    error: query.isError ? getErrorMessage(query.error) : null,
+    refetch: () => {
+      void query.refetch();
+    },
+    isSampleData,
+  };
 }
 
 // ─── usePayments ──────────────────────────────────────────────────────────────
@@ -248,6 +302,31 @@ export function usePayments(): HookShape<ApiPayment[]> {
     },
   });
   return mapQuery(query, []);
+}
+
+// ─── usePayment ──────────────────────────────────────────────────────────────
+
+export function usePayment(id: string | null): HookShape<ApiPayment | null> {
+  const queryClient = useQueryClient();
+  const query = useQuery<ApiPayment | null, Error>({
+    queryKey: ['payment', id],
+    queryFn: async () => {
+      if (!id) return null;
+      const res = await apiClient.get<ItemEnvelope<ApiPayment> | ApiPayment>(
+        `/api/payments/${encodeURIComponent(id)}`,
+      );
+      const payload = res.data;
+      const raw = (payload as ItemEnvelope<ApiPayment>).data ?? payload;
+      return { ...raw, status: normalizePaymentStatus(raw.status) };
+    },
+    enabled: !!id,
+    initialData: () => {
+      if (!id) return undefined;
+      const payments = queryClient.getQueryData<ApiPayment[]>(queryKeys.payments);
+      return payments?.find((p) => p.id === id);
+    },
+  });
+  return mapQuery(query, null);
 }
 
 // ─── useSettlements ───────────────────────────────────────────────────────────
@@ -279,7 +358,7 @@ export function useSettlementBulkAction() {
       });
       return res.data;
     },
-    onSuccess: async () => {
+    onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.settlements });
     },
   });
@@ -300,18 +379,19 @@ export function useRates(): UseRatesResult {
     },
   });
 
-  const rates: ApiRate[] = query.data?.rates ?? [];
+  const rates = useMemo<ApiRate[]>(() => query.data?.rates ?? [], [query.data?.rates]);
   const primaryRate = useMemo(
     () =>
       query.data?.usdcNgn ??
       rates.find((r) => r.from === 'USDC' && r.to === 'NGN')?.rate ??
       null,
-    [query.data, rates],
+    [query.data?.usdcNgn, rates],
   );
 
   return {
     data: rates,
     isLoading: query.isLoading,
+    isFetching: query.isFetching && !query.isLoading,
     error: query.isError ? getErrorMessage(query.error) : null,
     refetch: () => {
       void query.refetch();
@@ -331,7 +411,7 @@ export function useMerchantBankAccount(
     queryFn: async () => {
       const res = await apiClient.get<
         ItemEnvelope<MerchantBankAccount> | MerchantBankAccount
-      >(`/api/merchants/${merchantId}/bank-account`);
+      >(`/api/merchants/${encodeURIComponent(merchantId ?? '')}/bank-account`);
       const payload = res.data;
       if (payload && !Array.isArray(payload) && 'bankName' in payload) {
         return payload as MerchantBankAccount;
@@ -345,11 +425,33 @@ export function useMerchantBankAccount(
   return {
     data: query.data ?? null,
     isLoading,
+    isFetching: query.isFetching && !isLoading,
     error: query.isError ? getErrorMessage(query.error) : null,
     refetch: () => {
       void query.refetch();
     },
   };
+}
+
+export function useUpdateMerchantBankAccount(merchantId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation<MerchantBankAccount, Error, MerchantBankAccount>({
+    mutationFn: async (data: MerchantBankAccount) => {
+      const res = await apiClient.put<
+        ItemEnvelope<MerchantBankAccount> | MerchantBankAccount
+      >(`/api/merchants/${encodeURIComponent(merchantId ?? '')}/bank-account`, data);
+      const payload = res.data;
+      if (payload && !Array.isArray(payload) && 'bankName' in payload) {
+        return payload as MerchantBankAccount;
+      }
+      return (payload as ItemEnvelope<MerchantBankAccount>).data;
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: [...queryKeys.merchant(merchantId), 'bank-account'],
+      });
+    },
+  });
 }
 
 // ─── useMerchantProfile ───────────────────────────────────────────────────────
@@ -360,9 +462,15 @@ export function useMerchantProfile(
   const query = useQuery<MerchantProfile | null, Error>({
     queryKey: queryKeys.merchant(merchantId),
     enabled: Boolean(merchantId),
+    // The profile is shared context referenced by every merchant sub-route.
+    // Without a stale window each consumer mount re-fires the request even
+    // though the cached identity data cannot have changed underneath us
+    // (issue #737); 5 minutes keeps navigation fetch-free while still letting
+    // explicit refetches (e.g. after saving in settings) go through.
+    staleTime: 5 * 60 * 1000,
     queryFn: async () => {
       const res = await apiClient.get<ItemEnvelope<MerchantProfile> | MerchantProfile>(
-        `/api/merchants/${merchantId}`,
+        `/api/merchants/${encodeURIComponent(merchantId ?? '')}`,
       );
       const payload = res.data;
       if (payload && !Array.isArray(payload) && 'businessName' in payload) {
@@ -379,6 +487,7 @@ export function useMerchantProfile(
   return {
     data: query.data ?? null,
     isLoading,
+    isFetching: query.isFetching && !isLoading,
     error: query.isError ? getErrorMessage(query.error) : null,
     refetch: () => {
       void query.refetch();
@@ -434,7 +543,7 @@ export function useKybMerchants(status?: string): HookShape<MerchantKybProfile[]
   const query = useQuery<MerchantKybProfile[], Error>({
     queryKey: ['admin', 'kyb-list', status ?? 'all'],
     queryFn: async () => {
-      const params = status && status !== 'all' ? `?status=${status}` : '';
+      const params = status && status !== 'all' ? `?status=${encodeURIComponent(status)}` : '';
       const res = await apiClient.get<{ data: MerchantKybProfile[] }>(
         `/api/admin/merchants/kyb${params}`,
       );
@@ -446,18 +555,14 @@ export function useKybMerchants(status?: string): HookShape<MerchantKybProfile[]
 
 // ─── useAuditLog ──────────────────────────────────────────────────────────────
 
-export function useAuditLog(options?: {
-  action?: string;
-  entityId?: string;
-  limit?: number;
-}): HookShape<AuditLogEntry[]> {
+export function useAuditLog(options?: AuditLogFilters): HookShape<AuditLogEntry[]> {
   const params = new URLSearchParams();
   if (options?.action) params.set('action', options.action);
   if (options?.entityId) params.set('entityId', options.entityId);
   if (options?.limit) params.set('limit', String(options.limit));
 
   const query = useQuery<AuditLogEntry[], Error>({
-    queryKey: ['admin', 'audit', options],
+    queryKey: queryKeys.auditLog(options),
     queryFn: async () => {
       const qs = params.toString() ? `?${params.toString()}` : '';
       const res = await apiClient.get<{ data: AuditLogEntry[] }>(

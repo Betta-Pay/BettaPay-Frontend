@@ -1,13 +1,18 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import React from 'react';
-import { renderHook, waitFor } from '@testing-library/react';
+import { renderHook, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import {
   usePayments,
+  usePayment,
   useSettlements,
+  useSettlementBulkAction,
   useRates,
+  useMerchantBankAccount,
+  useUpdateMerchantBankAccount,
   useMerchantProfile,
+  useKybMerchants,
+  useAdminStats,
   queryKeys,
 } from '@/lib/api/hooks';
 import { apiClient } from '@/lib/api/axios';
@@ -15,10 +20,14 @@ import { apiClient } from '@/lib/api/axios';
 jest.mock('@/lib/api/axios', () => ({
   apiClient: {
     get: jest.fn(),
+    post: jest.fn(),
+    put: jest.fn(),
   },
 }));
 
 const mockedGet = apiClient.get as jest.MockedFunction<typeof apiClient.get>;
+const mockedPost = apiClient.post as jest.MockedFunction<typeof apiClient.post>;
+const mockedPut = apiClient.put as jest.MockedFunction<typeof apiClient.put>;
 
 function makeWrapper() {
   const client = new QueryClient({
@@ -27,7 +36,7 @@ function makeWrapper() {
     },
   });
   // Capture so tests can assert against the cache directly.
-  (makeWrapper as any).__cache = client;
+  (makeWrapper as unknown as Record<string, unknown>).__cache = client;
   return function Wrapper({ children }: { children: React.ReactNode }) {
     return (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -41,6 +50,8 @@ const flushPromises = () => new Promise((r) => setTimeout(r, 0));
 
 beforeEach(() => {
   mockedGet.mockReset();
+  mockedPost.mockReset();
+  mockedPut.mockReset();
 });
 
 describe('usePayments', () => {
@@ -104,6 +115,68 @@ describe('useSettlements', () => {
   });
 });
 
+describe('useSettlementBulkAction', () => {
+  it('invalidates settlement queries on successful mutation', async () => {
+    const response = {
+      summary: { requested: 2, succeeded: 2, failed: 0 },
+      results: [
+        { id: 's1', success: true, status: 'APPROVED', error: null },
+        { id: 's2', success: true, status: 'APPROVED', error: null },
+      ],
+    };
+    mockedPost.mockResolvedValue({ data: response });
+
+    const wrapper = makeWrapper();
+    const { result } = renderHook(() => useSettlementBulkAction(), { wrapper });
+
+    const queryClient = (makeWrapper as unknown as Record<string, unknown>).__cache as InstanceType<typeof QueryClient>;
+    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        action: 'approve',
+        settlementIds: ['s1', 's2'],
+      });
+    });
+
+    expect(mockedPost).toHaveBeenCalledWith('/api/settlements/actions', {
+      action: 'approve',
+      settlementIds: ['s1', 's2'],
+    });
+    await waitFor(() => expect(result.current.data).toEqual(response));
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.settlements });
+
+    invalidateSpy.mockRestore();
+  });
+
+  it('invalidates settlement queries even when the mutation fails (partial failure)', async () => {
+    mockedPost.mockRejectedValue(new Error('Partial failure: 1 of 2 settlements failed'));
+
+    const wrapper = makeWrapper();
+    const { result } = renderHook(() => useSettlementBulkAction(), { wrapper });
+
+    const queryClient = (makeWrapper as unknown as Record<string, unknown>).__cache as InstanceType<typeof QueryClient>;
+    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+
+    await act(async () => {
+      try {
+        await result.current.mutateAsync({
+          action: 'approve',
+          settlementIds: ['s1', 's2'],
+        });
+      } catch {
+        // Expected — partial failure throws an error
+      }
+    });
+
+    // onSettled fires regardless of success or failure, ensuring stale
+    // settlement data is purged from the cache.
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.settlements });
+
+    invalidateSpy.mockRestore();
+  });
+});
+
 describe('useRates', () => {
   it('exposes primaryRate from usdcNgn when present', async () => {
     const rates = [{ from: 'USDC', to: 'NGN', rate: 1500, change: 0, trend: 'up' as const }];
@@ -156,6 +229,94 @@ describe('useMerchantProfile', () => {
     expect(result.current.data).toEqual(profile);
     expect(mockedGet).toHaveBeenCalledWith('/api/merchants/m_1');
   });
+
+  it('encodes special characters in the merchant ID', async () => {
+    mockedGet.mockResolvedValue({ data: { data: { businessName: 'Acme' } } });
+
+    const { result } = renderHook(() => useMerchantProfile('merchant/1?'), {
+      wrapper: makeWrapper(),
+    });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(mockedGet).toHaveBeenCalledWith('/api/merchants/merchant%2F1%3F');
+  });
+});
+
+describe('dynamic API URL parameters', () => {
+  it('encodes special characters in the payment ID', async () => {
+    mockedGet.mockResolvedValue({
+      data: { data: { id: 'pay/1?', status: 'pending' } },
+    });
+
+    const { result } = renderHook(() => usePayment('pay/1?'), {
+      wrapper: makeWrapper(),
+    });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(mockedGet).toHaveBeenCalledWith('/api/payments/pay%2F1%3F');
+  });
+
+  it('encodes special characters in the merchant bank-account ID', async () => {
+    mockedGet.mockResolvedValue({ data: { data: { bankName: 'Acme Bank' } } });
+
+    const { result } = renderHook(
+      () => useMerchantBankAccount('merchant/1?'),
+      { wrapper: makeWrapper() },
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(mockedGet).toHaveBeenCalledWith(
+      '/api/merchants/merchant%2F1%3F/bank-account',
+    );
+  });
+
+  it('encodes special characters in the KYB status query value', async () => {
+    mockedGet.mockResolvedValue({ data: { data: [] } });
+
+    const { result } = renderHook(
+      () => useKybMerchants('in review/urgent?'),
+      { wrapper: makeWrapper() },
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(mockedGet).toHaveBeenCalledWith(
+      '/api/admin/merchants/kyb?status=in%20review%2Furgent%3F',
+    );
+  });
+});
+
+describe('useAdminStats', () => {
+  const stats = {
+    totalProcessed: 500,
+    totalProcessedChangePct: 3,
+    platformFees: 5,
+    feeRatePct: 1,
+    activeMerchants: 10,
+    newMerchantsThisWeek: 1,
+    pendingKyb: 2,
+  };
+
+  it('returns real figures from the API and flags them as non-sample', async () => {
+    mockedGet.mockResolvedValue({ data: { data: stats } });
+
+    const { result } = renderHook(() => useAdminStats(), { wrapper: makeWrapper() });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.data).toEqual(stats);
+    expect(result.current.isSampleData).toBe(false);
+    expect(result.current.error).toBeNull();
+    expect(mockedGet).toHaveBeenCalledWith('/api/admin/stats');
+  });
+
+  it('exposes null data and an error (never fabricated figures) when the endpoint fails', async () => {
+    mockedGet.mockRejectedValue(new Error('endpoint down'));
+
+    const { result } = renderHook(() => useAdminStats(), { wrapper: makeWrapper() });
+    await waitFor(() => expect(result.current.error).toBe('endpoint down'));
+
+    expect(result.current.data).toBeNull();
+    expect(result.current.isSampleData).toBe(false);
+  });
 });
 
 describe('queryKeys', () => {
@@ -165,5 +326,63 @@ describe('queryKeys', () => {
     expect(queryKeys.rates).toEqual(['rates']);
     expect(queryKeys.merchant('m_1')).toEqual(['merchant', 'm_1']);
     expect(queryKeys.merchant(undefined)).toEqual(['merchant', null]);
+  });
+
+  it('normalizes audit filters for stable cache keys', () => {
+    const first = queryKeys.auditLog({
+      action: 'LOGIN',
+      limit: 1,
+      entityId: 'user_1',
+    });
+    const reordered = queryKeys.auditLog({
+      entityId: 'user_1',
+      action: 'LOGIN',
+      limit: 1,
+    });
+
+    expect(JSON.stringify(first)).toBe(JSON.stringify(reordered));
+  });
+
+  it('omits undefined audit filters from cache keys', () => {
+    const withUndefined = queryKeys.auditLog({
+      action: 'LOGIN',
+      entityId: undefined,
+    });
+    const withoutUndefined = queryKeys.auditLog({ action: 'LOGIN' });
+
+    expect(JSON.stringify(withUndefined)).toBe(JSON.stringify(withoutUndefined));
+  });
+});
+
+describe('useUpdateMerchantBankAccount', () => {
+  it('updates merchant bank account via PUT and invalidates bank-account query', async () => {
+    const accountData = {
+      bankName: 'Zenith Bank',
+      bankCode: '058',
+      accountNumber: '0123456789',
+      accountName: 'Acme Corp',
+    };
+    mockedPut.mockResolvedValue({ data: { data: accountData } });
+
+    const wrapper = makeWrapper();
+    const { result } = renderHook(() => useUpdateMerchantBankAccount('merchant_1'), { wrapper });
+
+    const queryClient = (makeWrapper as unknown as Record<string, unknown>).__cache as InstanceType<typeof QueryClient>;
+    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+
+    await act(async () => {
+      const res = await result.current.mutateAsync(accountData);
+      expect(res).toEqual(accountData);
+    });
+
+    expect(mockedPut).toHaveBeenCalledWith(
+      '/api/merchants/merchant_1/bank-account',
+      accountData
+    );
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ['merchant', 'merchant_1', 'bank-account'],
+    });
+
+    invalidateSpy.mockRestore();
   });
 });

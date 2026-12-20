@@ -1,17 +1,16 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
-import { Label } from "@/components/ui"
+import { Label, type LabelProps } from "@/components/ui"
 
-function AuthLabel({ className, ...props }: React.ComponentProps<typeof Label>) {
-  return (
+const AuthLabel = React.forwardRef<HTMLLabelElement, LabelProps>(
+  ({ className, ...props }, ref) => (
     <Label
-      className={cn(
-        "text-xs font-semibold text-muted-foreground uppercase tracking-wider",
-        className
-      )}
+      ref={ref}
+      className={cn(className)}
       {...props}
     />
   )
-}
+)
+AuthLabel.displayName = "AuthLabel"
 
-export { AuthLabel }
+export { AuthLabel, type LabelProps as AuthLabelProps }

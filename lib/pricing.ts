@@ -1,9 +1,15 @@
+import { ROUTES } from '@/lib/navigation/routes';
+
 export type TierId = 'starter' | 'growth' | 'enterprise';
 
 export interface PricingTier {
   id: TierId;
   name: string;
   tagline: string;
+  /** Minimum monthly volume in USD for this tier. */
+  minVolumeUsd: number;
+  /** Maximum monthly volume in USD for this tier. */
+  maxVolumeUsd: number;
   /** Percentage fee on volume, e.g. 1.5 means 1.5%. Null for custom pricing. */
   percentFee: number | null;
   /** Fixed fee per transaction in USD. Null for custom pricing. */
@@ -98,6 +104,8 @@ export const PRICING_TIERS: PricingTier[] = [
     id: 'starter',
     name: 'Starter',
     tagline: 'Pay as you go for small merchants',
+    minVolumeUsd: 0,
+    maxVolumeUsd: 10_000,
     percentFee: 1.5,
     fixedFee: 0.1,
     transactionFee: '1.5% + $0.10',
@@ -121,13 +129,15 @@ export const PRICING_TIERS: PricingTier[] = [
       'Payment links & QR codes',
       'Basic dashboard analytics',
     ],
-    cta: { label: 'Get Started', href: '/auth/register' },
+    cta: { label: 'Get Started', href: ROUTES.REGISTER },
     highlighted: false,
   },
   {
     id: 'growth',
     name: 'Growth',
     tagline: 'Volume discounts for established businesses',
+    minVolumeUsd: 10_000,
+    maxVolumeUsd: 500_000,
     percentFee: 1.0,
     fixedFee: 0.05,
     transactionFee: '1.0% + $0.05',
@@ -151,13 +161,15 @@ export const PRICING_TIERS: PricingTier[] = [
       'Webhooks & API access',
       'Advanced analytics & exports',
     ],
-    cta: { label: 'Get Started', href: '/auth/register' },
+    cta: { label: 'Get Started', href: ROUTES.REGISTER },
     highlighted: true,
   },
   {
     id: 'enterprise',
     name: 'Enterprise',
     tagline: 'Custom pricing for high-volume platforms',
+    minVolumeUsd: 500_000,
+    maxVolumeUsd: 10_000_000,
     percentFee: null,
     fixedFee: null,
     transactionFee: 'Custom',
@@ -248,6 +260,8 @@ export const COMPARISON_ROWS: ComparisonRow[] = COMPARISON_FEATURE_LABELS.map((l
 export const MIN_VOLUME = 1_000;
 export const MAX_VOLUME = 10_000_000;
 export const DEFAULT_VOLUME = 50_000;
+// Editable comparison baseline, not a quote from a specific provider.
+export const DEFAULT_COMPARISON_FEES = { percentFee: 2.9, fixedFee: 0.30 } as const;
 export const DEFAULT_AVG_TRANSACTION = 50;
 
 /**
@@ -268,10 +282,17 @@ export function estimateMonthlyCost(
   return billableVolume * (tier.percentFee / 100) + transactions * tier.fixedFee;
 }
 
-/** Starter under $10k, Growth up to $500k, Enterprise above. */
+/** Starter under Starter max, Growth up to Growth max, Enterprise above. Derived from PRICING_TIERS. */
 export function recommendTier(monthlyVolumeUsd: number): TierId {
-  if (monthlyVolumeUsd < 10_000) return 'starter';
-  if (monthlyVolumeUsd <= 500_000) return 'growth';
+  const starter = PRICING_TIERS.find((t) => t.id === 'starter');
+  const growth = PRICING_TIERS.find((t) => t.id === 'growth');
+
+  if (starter && monthlyVolumeUsd < starter.maxVolumeUsd) {
+    return 'starter';
+  }
+  if (growth && monthlyVolumeUsd <= growth.maxVolumeUsd) {
+    return 'growth';
+  }
   return 'enterprise';
 }
 
@@ -304,10 +325,15 @@ export function formatUsd(amount: number): string {
 }
 
 export function formatUsdCompact(amount: number): string {
+  const absolute = Math.abs(amount);
+  // Thresholds read better with an explicit decimal in the thousands range
+  // (`$10.0K`, `$500.0K`) rather than collapsing to `$10K` / `$500K`.
+  const isThousands = absolute >= 1_000 && absolute < 1_000_000;
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
     notation: 'compact',
     maximumFractionDigits: 1,
+    minimumFractionDigits: isThousands ? 1 : 0,
   }).format(amount);
 }

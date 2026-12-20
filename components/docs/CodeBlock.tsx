@@ -1,5 +1,6 @@
 import { cn } from '@/lib/utils';
 import { CopyButton } from './CopyButton';
+import { SafeHtmlRenderer } from '@/components/shared/SafeHtmlRenderer';
 
 interface CodeBlockProps {
   /** Raw source used for copy-to-clipboard. */
@@ -15,7 +16,8 @@ interface CodeBlockProps {
 
 /**
  * Presentational syntax-highlighted code block. Highlighting is done on the
- * server (see `lib/docs/highlight.ts`); this component only renders the markup
+ * server (see `lib/docs/highlight.ts`, which shares the singleton highlighter
+ * from `lib/utils/highlighter.ts`); this component only renders the markup
  * and a copy button, so it stays a shared component usable from both server and
  * client parents.
  */
@@ -34,7 +36,7 @@ export function CodeBlock({ code, html, language, filename, className }: CodeBlo
           <CopyButton value={code} className="bg-card/80 backdrop-blur-sm" />
         </div>
       )}
-      <div className="docs-code" dangerouslySetInnerHTML={{ __html: html }} />
+      <SafeHtmlRenderer className="docs-code" html={html} />
     </div>
   );
 }

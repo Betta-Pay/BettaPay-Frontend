@@ -1,13 +1,28 @@
 "use client";
 
 import { memo } from 'react';
+import { SystemHealthCard } from '@/components/admin/SystemHealthCard';
+import dynamic from 'next/dynamic';
 import { Card, CardContent, CardHeader, CardTitle, Skeleton } from '@/components/ui';
 import { CurrencyDisplay, ErrorDisplay, StatCard, ErrorBoundary } from '@/components/shared';
-import { Users, AlertTriangle, ArrowUpRight, Activity, DollarSign } from 'lucide-react';
+import { Users, AlertTriangle, ArrowUpRight, ArrowDownRight, Activity, DollarSign } from 'lucide-react';
 import { useAdminStats } from '@/lib/api/hooks';
-import PlatformVolumeChart from '@/components/charts/PlatformVolumeChart';
+import {
+  formatCount,
+  formatPercent,
+  formatSignedPercent,
+  percentOf,
+  trendDirection,
+  usableNumber,
+} from '@/lib/utils/adminStats';
 
-
+const PlatformVolumeChart = dynamic(
+  () => import('@/components/charts/PlatformVolumeChart'),
+  {
+    ssr: false,
+    loading: () => <Skeleton className="h-[300px] w-full" />,
+  }
+);
 
 // Memoised so future additions of state to the parent won't re-render the chart.
 const AdminChartSection = memo(function AdminChartSection() {
@@ -42,8 +57,25 @@ function StatCardSkeleton() {
   );
 }
 
+// A fresh or empty environment can return zero, null or missing figures. Every
+// KPI below goes through these guards so a card shows a real number, `0%` or
+// an em dash, and never `NaN%`, `Infinity`, `+undefined%` or a thrown error.
+const TREND_BY_DIRECTION = {
+  up: { icon: ArrowUpRight, color: 'text-success' },
+  down: { icon: ArrowDownRight, color: 'text-destructive' },
+  flat: { icon: undefined, color: undefined },
+} as const;
+
 export default function AdminOverviewPage() {
-  const { data: stats, isLoading, error, refetch } = useAdminStats();
+  const { data: stats, isLoading, error, refetch, isSampleData } = useAdminStats();
+
+  const volumeTrend = TREND_BY_DIRECTION[trendDirection(stats?.totalProcessedChangePct)];
+  // Prefer the API's rate; when it is missing, derive it from fees / volume,
+  // which is `null` (shown as an em dash) when volume is zero.
+  const feeRatePct =
+    usableNumber(stats?.feeRatePct) ?? percentOf(stats?.platformFees, stats?.totalProcessed);
+  const newMerchants = usableNumber(stats?.newMerchantsThisWeek);
+  const hasNewMerchants = newMerchants !== null && newMerchants > 0;
 
   return (
     <div className="space-y-6">
@@ -54,113 +86,78 @@ export default function AdminOverviewPage() {
         </p>
       </div>
 
-      {error && (
+      {isSampleData && (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-warning"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            <span className="font-semibold">Sample data.</span> The admin
+            analytics service is unavailable, so the figures below are
+            illustrative placeholders — not real platform metrics.
+          </span>
+        </div>
+      )}
+
+      {error && !isSampleData && (
         <ErrorDisplay
-          message={`${error} Showing the last known figures.`}
+          message={`${error} Platform metrics are unavailable.`}
           onRetry={refetch}
         />
       )}
 
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-        {isLoading ? (
-          Array.from({ length: 4 }, (_, i) => <StatCardSkeleton key={i} />)
-        ) : (
-          <>
-            <StatCard
-              title="Total Processed (30d)"
-              icon={Activity}
-              color="primary"
-              value={<CurrencyDisplay amount={stats.totalProcessed} />}
-              trend={{
-                icon: ArrowUpRight,
-                label: `+${stats.totalProcessedChangePct}% from last month`,
-                color: 'text-success',
-              }}
-            />
-            <StatCard
-              title="Platform Fees Generated"
-              icon={DollarSign}
-              color="emerald"
-              value={<CurrencyDisplay amount={stats.platformFees} />}
-              trend={{ label: `${stats.feeRatePct.toFixed(1)}% flat fee across volume` }}
-            />
-            <StatCard
-              title="Active Merchants"
-              icon={Users}
-              color="blue"
-              value={stats.activeMerchants.toLocaleString()}
-              trend={{
-                icon: ArrowUpRight,
-                label: `+${stats.newMerchantsThisWeek} new this week`,
-                color: 'text-success',
-              }}
-            />
-            <StatCard
-              title="Pending KYB Reviews"
-              icon={AlertTriangle}
-              value={stats.pendingKyb.toLocaleString()}
-              variant="destructive"
-              trend={{ label: 'Requires immediate action' }}
-            />
-          </>
-        )}
-      </div>
+      {isLoading ? (
+        <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }, (_, i) => (
+            <StatCardSkeleton key={i} />
+          ))}
+        </div>
+      ) : stats ? (
+        <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+          <StatCard
+            title="Total Processed (30d)"
+            icon={Activity}
+            color="primary"
+            value={<CurrencyDisplay amount={usableNumber(stats.totalProcessed)} />}
+            trend={{
+              icon: volumeTrend.icon,
+              label: `${formatSignedPercent(stats.totalProcessedChangePct)} from last month`,
+              color: volumeTrend.color,
+            }}
+          />
+          <StatCard
+            title="Platform Fees Generated"
+            icon={DollarSign}
+            color="emerald"
+            value={<CurrencyDisplay amount={usableNumber(stats.platformFees)} />}
+            trend={{ label: `${formatPercent(feeRatePct)} flat fee across volume` }}
+          />
+          <StatCard
+            title="Active Merchants"
+            icon={Users}
+            color="blue"
+            value={formatCount(stats.activeMerchants)}
+            trend={{
+              icon: hasNewMerchants ? ArrowUpRight : undefined,
+              label: `${hasNewMerchants ? '+' : ''}${formatCount(newMerchants)} new this week`,
+              color: hasNewMerchants ? 'text-success' : undefined,
+            }}
+          />
+          <StatCard
+            title="Pending KYB Reviews"
+            icon={AlertTriangle}
+            value={formatCount(stats.pendingKyb)}
+            variant="destructive"
+            trend={{ label: 'Requires immediate action' }}
+          />
+        </div>
+      ) : null}
 
       <div className="grid gap-4 md:grid-cols-7">
         <AdminChartSection />
 
-        <Card className="col-span-3 bg-card border shadow-sm">
-          <CardHeader>
-            <CardTitle>System Health</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-2 h-2 rounded-full bg-success"></div>
-                  <div>
-                    <p className="text-sm font-medium">Stellar Horizon API</p>
-                    <p className="text-xs text-muted-foreground">Operational</p>
-                  </div>
-                </div>
-                <span className="text-xs font-mono text-muted-foreground">14ms ping</span>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-2 h-2 rounded-full bg-success"></div>
-                  <div>
-                    <p className="text-sm font-medium">Soroban RPC</p>
-                    <p className="text-xs text-muted-foreground">Operational</p>
-                  </div>
-                </div>
-                <span className="text-xs font-mono text-muted-foreground">42ms ping</span>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-2 h-2 rounded-full bg-success"></div>
-                  <div>
-                    <p className="text-sm font-medium">SEP-24 Anchor (NGN)</p>
-                    <p className="text-xs text-muted-foreground">Operational</p>
-                  </div>
-                </div>
-                <span className="text-xs font-mono text-muted-foreground">Syncing</span>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-2 h-2 rounded-full bg-yellow-500"></div>
-                  <div>
-                    <p className="text-sm font-medium">PostgreSQL Database</p>
-                    <p className="text-xs text-muted-foreground">High Load</p>
-                  </div>
-                </div>
-                <span className="text-xs font-mono text-warning">82% CPU</span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        <SystemHealthCard />
       </div>
     </div>
   );

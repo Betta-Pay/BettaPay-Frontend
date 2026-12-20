@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useRef, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
@@ -10,10 +10,19 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
-import { Button } from "@/components/ui";
-import { Input } from "@/components/ui";
-import { Label } from "@/components/ui";
-import { Skeleton } from "@/components/ui";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Toggle } from "@/components/ui/toggle";
 import { StatusBadge } from "@/components/shared";
 import { CurrencyDisplay } from "@/components/shared";
 import { QRCodeModal } from "@/components/payments/QRCode";
@@ -36,11 +45,15 @@ import {
 } from "@/components/ui/dialog";
 import {
   ArrowLeft,
+  ChevronRight,
   MousePointerClick,
   Users,
   TrendingUp,
   DollarSign,
   Copy,
+  ExternalLink,
+  Link2,
+  MoreHorizontal,
   QrCode,
   Trash2,
   Pencil,
@@ -51,12 +64,14 @@ import {
   Globe,
   Activity,
   BarChart3,
+  Check,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDate, formatCurrency } from "@/lib/utils/format";
 import { useNotify } from "@/lib/hooks/useNotify";
 import Link from "next/link";
 import { subDays, format } from "date-fns";
+import { API_URL } from "@/lib/config";
 
 const ClicksChart = dynamic(
   () => import("@/components/charts/ClicksChart"),
@@ -103,7 +118,7 @@ const mockLinkDetails: Record<string, PaymentLinkDetail> = {
   link_01: {
     id: "link_01",
     label: "Consulting Retainer Q3",
-    url: `${process.env.NEXT_PUBLIC_API_URL ?? 'https://betta.pay'}/pay/link_01`,
+    url: `${API_URL || 'https://betta.pay'}/pay/link_01`,
     type: "open",
     amount: null,
     currency: "USDC",
@@ -116,7 +131,7 @@ const mockLinkDetails: Record<string, PaymentLinkDetail> = {
   link_02: {
     id: "link_02",
     label: "E-commerce Checkout",
-    url: `${process.env.NEXT_PUBLIC_API_URL ?? 'https://betta.pay'}/pay/link_02`,
+    url: `${API_URL || 'https://betta.pay'}/pay/link_02`,
     type: "fixed",
     amount: 45.5,
     currency: "USDC",
@@ -129,7 +144,7 @@ const mockLinkDetails: Record<string, PaymentLinkDetail> = {
   link_03: {
     id: "link_03",
     label: "Donation Campaign",
-    url: `${process.env.NEXT_PUBLIC_API_URL ?? 'https://betta.pay'}/pay/link_03`,
+    url: `${API_URL || 'https://betta.pay'}/pay/link_03`,
     type: "open",
     amount: null,
     currency: "USDC",
@@ -223,7 +238,7 @@ export default function PaymentLinkDetailPage() {
   const params = useParams();
   const router = useRouter();
   const notify = useNotify();
-  const linkId = params.linkId as string;
+  const linkId = (params?.linkId as string) ?? '';
 
   const [deactivateOpen, setDeactivateOpen] = useState(false);
   const [isDeactivated, setIsDeactivated] = useState(false);
@@ -235,7 +250,7 @@ export default function PaymentLinkDetailPage() {
   const baseDetails = useMemo<PaymentLinkDetail>(() => mockLinkDetails[linkId] ?? {
     id: linkId,
     label: `Payment Link (${linkId})`,
-    url: `${process.env.NEXT_PUBLIC_API_URL ?? 'https://betta.pay'}/pay/${linkId}`,
+    url: `${API_URL || 'https://betta.pay'}/pay/${linkId}`,
     type: "fixed",
     amount: 100.0,
     currency: "USDC",
@@ -270,10 +285,37 @@ export default function PaymentLinkDetailPage() {
     ? Math.round((linkDetails.uniquePayers / linkDetails.clicks) * 100)
     : 0;
 
-  const handleCopyLink = useCallback(() => {
+  const [copied, setCopied] = useState(false);
+  const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyLink = useCallback(async () => {
     if (!linkDetails) return;
-    navigator.clipboard.writeText(linkDetails.url);
-    notify.success("Link copied to clipboard");
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(linkDetails.url);
+      } else {
+        throw new Error("Clipboard API not available");
+      }
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+      setCopied(true);
+      notify.success("Link copied to clipboard");
+      copyTimeoutRef.current = setTimeout(() => {
+        setCopied(false);
+        copyTimeoutRef.current = null;
+      }, 2000);
+    } catch {
+      notify.error("Failed to copy link");
+    }
   }, [linkDetails, notify]);
 
   const handleToggleActive = useCallback(() => {
@@ -360,74 +402,225 @@ export default function PaymentLinkDetailPage() {
 
   return (
     <div className="space-y-8 pb-8">
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-        <div>
+      <header
+        aria-label="Payment link header"
+        className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-card sm:p-6"
+      >
+        {/* Breadcrumb & Back Navigation */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <nav
+            aria-label="Breadcrumb"
+            className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+          >
+            <Link
+              href="/dashboard"
+              className="transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+            >
+              Dashboard
+            </Link>
+            <ChevronRight
+              className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60"
+              aria-hidden="true"
+            />
+            <Link
+              href="/payments"
+              className="transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+            >
+              Payment Links
+            </Link>
+            <ChevronRight
+              className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60"
+              aria-hidden="true"
+            />
+            <span
+              aria-current="page"
+              className="max-w-[180px] truncate font-medium text-foreground sm:max-w-xs"
+            >
+              {linkDetails.label}
+            </span>
+          </nav>
+
           <Link
             href="/payments"
-            className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors mb-2"
+            className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
-            <ArrowLeft className="w-3 h-3" />
-            Back to Payment Links
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Back to Payment Links</span>
           </Link>
-          <h1 className="text-2xl sm:text-3xl font-bold text-foreground leading-tight">
-            {linkDetails.label}
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1 flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs">{linkDetails.url}</span>
-            <span className="text-muted-foreground/50">·</span>
-            <span>
-              {linkDetails.amount != null
-                ? `${formatCurrency(linkDetails.amount, linkDetails.currency)}`
-                : `Open amount (${linkDetails.currency})`}
-            </span>
-            <span className="text-muted-foreground/50">·</span>
-            <span>Created {linkDetails.created}</span>
-            <span className="text-muted-foreground/50">·</span>
-            <span className={cn(
-              "text-xs font-semibold px-2 py-0.5 rounded-full",
-              isDeactivated
-                ? "bg-destructive/10 text-destructive"
-                : "bg-success/20 text-success dark:bg-success/10 dark:text-emerald-400"
-            )}>
-              {isDeactivated ? "Deactivated" : "Active"}
-            </span>
-          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            onClick={handleOpenEdit}
-          >
-            <Pencil className="w-3.5 h-3.5" />
-            Edit
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            onClick={() => (isDeactivated ? handleToggleActive() : setDeactivateOpen(true))}
-          >
-            <Power className="w-3.5 h-3.5" />
-            {isDeactivated ? "Reactivate" : "Deactivate"}
-          </Button>
-          <Button
-            variant="destructive"
-            size="sm"
-            className="gap-1.5"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            Delete
-          </Button>
+        {/* Title, Status Switch & Action Menu */}
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0 space-y-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-heading text-2xl font-bold tracking-tight text-foreground break-words sm:text-3xl">
+                {linkDetails.label}
+              </h1>
+              <Badge variant={isDeactivated ? "warning" : "success"}>
+                {isDeactivated ? "Paused" : "Active"}
+              </Badge>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              <span className="font-medium text-foreground tabular-nums">
+                {linkDetails.amount != null
+                  ? formatCurrency(linkDetails.amount, linkDetails.currency)
+                  : `Open amount (${linkDetails.currency})`}
+              </span>
+              <span aria-hidden="true" className="text-muted-foreground/50">
+                &middot;
+              </span>
+              <span className="font-mono">ID: {linkDetails.id}</span>
+              <span aria-hidden="true" className="text-muted-foreground/50">
+                &middot;
+              </span>
+              <span>Created {linkDetails.created}</span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0">
+            <div className="inline-flex items-center gap-2.5 rounded-xl border border-border bg-muted/40 px-3 py-1.5">
+              <span className="text-xs font-medium text-muted-foreground">
+                {isDeactivated ? "Paused" : "Active"}
+              </span>
+              <Toggle
+                checked={!isDeactivated}
+                hideLabel
+                size="sm"
+                label={isDeactivated ? "Activate payment link" : "Pause payment link"}
+                onCheckedChange={(nextActive) => {
+                  if (!nextActive) {
+                    setDeactivateOpen(true);
+                  } else {
+                    handleToggleActive();
+                  }
+                }}
+              />
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={handleOpenEdit}
+            >
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Edit</span>
+            </Button>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5"
+                    aria-label="Payment link actions"
+                  >
+                    <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                    <span className="sm:hidden">Actions</span>
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem onClick={handleCopyLink}>
+                  <Copy className="h-4 w-4" aria-hidden="true" />
+                  <span>Copy checkout URL</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setQrOpen(true)}>
+                  <QrCode className="h-4 w-4" aria-hidden="true" />
+                  <span>Show QR code</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handleOpenEdit}>
+                  <Pencil className="h-4 w-4" aria-hidden="true" />
+                  <span>Edit link details</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() =>
+                    isDeactivated ? handleToggleActive() : setDeactivateOpen(true)
+                  }
+                >
+                  <Power className="h-4 w-4" aria-hidden="true" />
+                  <span>{isDeactivated ? "Activate link" : "Pause link"}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  <span>Delete link</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
-      </div>
+
+        {/* Quick-Copy Public Checkout URL Bar */}
+        <div
+          data-testid="quick-copy-url-bar"
+          className="flex flex-col gap-2.5 rounded-xl border border-border bg-muted/40 p-3 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
+              <Link2 className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Public Checkout URL
+              </span>
+              <code className="block truncate font-mono text-xs font-medium text-foreground">
+                {linkDetails.url}
+              </code>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleCopyLink}
+              className="h-8 gap-1.5 text-xs font-semibold"
+            >
+              {copied ? (
+                <Check className="h-3.5 w-3.5 text-status-ok" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>{copied ? "Copied" : "Copy URL"}</span>
+            </Button>
+
+            <Link
+              href={`/pay/${encodeURIComponent(linkDetails.id)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-xs font-semibold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label="Open public checkout"
+            >
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Open</span>
+            </Link>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setQrOpen(true)}
+              className="h-8 w-8 text-muted-foreground hover:text-foreground"
+              aria-label="Show checkout QR code"
+            >
+              <QrCode className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      </header>
 
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         {kpiCards.map((card) => {
-          const Icon = card.icon;
+          const Icon = card.icon as unknown as React.ComponentType<{ className?: string }>;
           return (
             <Card
               key={card.label}
@@ -554,7 +747,7 @@ export default function PaymentLinkDetailPage() {
                   className="shrink-0"
                   aria-label="Copy link"
                 >
-                  <Copy className="w-4 h-4" />
+                  {copied ? <Check className="w-4 h-4 text-success" /> : <Copy className="w-4 h-4" />}
                 </Button>
               </div>
             </div>

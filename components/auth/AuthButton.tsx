@@ -1,17 +1,19 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
-import { Button } from "@/components/ui"
+import { Button, type ButtonProps } from "@/components/ui"
 
-function AuthButton({ className, ...props }: React.ComponentProps<typeof Button>) {
-  return (
-    <Button
-      className={cn(
-        "w-full h-12 bg-primary hover:bg-primary/90 text-white font-semibold text-sm rounded-xl border-0 transition-colors scroll-mb-52",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const AuthButton = React.forwardRef<
+  React.ComponentRef<typeof Button>,
+  ButtonProps
+>(({ className, variant = "default", size = "default", ...props }, ref) => (
+  <Button
+    ref={ref}
+    variant={variant}
+    size={size}
+    className={cn("w-full font-semibold scroll-mb-52", className)}
+    {...props}
+  />
+))
+AuthButton.displayName = "AuthButton"
 
-export { AuthButton }
+export { AuthButton, type ButtonProps as AuthButtonProps }

@@ -1,6 +1,7 @@
 {
   "common": {
     "brand": "BettaPay",
+    "close": "Fechar",
     "language": "Idioma",
     "skipToContent": "Ir para o conteúdo principal"
   },
@@ -15,7 +16,19 @@
     "developers": "Desenvolvedores",
     "company": "Empresa",
     "login": "Entrar",
-    "getStarted": "Começar"
+    "getStarted": "Começar",
+    "dashboard": "Painel",
+    "overview": "Visão geral",
+    "payments": "Pagamentos",
+    "transactions": "Transações",
+    "history": "Histórico",
+    "settlement": "Liquidação",
+    "wallet": "Carteira",
+    "fxRates": "Taxas de câmbio",
+    "settings": "Configurações",
+    "more": "Mais",
+    "moreOptions": "Mais opções de navegação",
+    "mobileNavAriaLabel": "Navegação principal móvel"
   },
   "landing": {
     "badge": "Disponível na testnet Soroban",
@@ -27,9 +40,18 @@
     "featuresTitle": "Impulsionado por Stellar e Soroban",
     "featuresDescription": "Infraestrutura de pagamentos de nível empresarial projetada para velocidade, taxas baixas e transparência perfeita.",
     "features": {
-      "settlement": { "title": "Liquidação instantânea", "description": "As transações são liquidadas em 3 a 5 segundos. Sem mais espera de dias por transferências internacionais." },
-      "offRamps": { "title": "Saídas fiat SEP-24", "description": "Roteamento automatizado para âncoras Stellar para pagamentos diretos em naira nigeriana na conta bancária." },
-      "fees": { "title": "Divisão inteligente de taxas", "description": "Os contratos Soroban calculam e roteiam automaticamente as taxas da plataforma de forma confiável e on-chain." }
+      "settlement": {
+        "title": "Liquidação instantânea",
+        "description": "As transações são liquidadas em 3 a 5 segundos. Sem mais espera de dias por transferências internacionais."
+      },
+      "offRamps": {
+        "title": "Saídas fiat SEP-24",
+        "description": "Roteamento automatizado para âncoras Stellar para pagamentos diretos em naira nigeriana na conta bancária."
+      },
+      "fees": {
+        "title": "Divisão inteligente de taxas",
+        "description": "Os contratos Soroban calculam e roteiam automaticamente as taxas da plataforma de forma confiável e on-chain."
+      }
     }
   },
   "login": {
@@ -40,9 +62,18 @@
     "learnMore": "Saiba mais sobre a BettaPay",
     "forgotPassword": "Esqueceu a senha?",
     "benefits": {
-      "settlement": { "title": "Liquidação instantânea", "description": "As transações são liquidadas em segundos na Stellar Soroban" },
-      "currency": { "title": "Multimoeda", "description": "Aceite USDC e converta automaticamente para moeda local" },
-      "custody": { "title": "Não custodial", "description": "Você sempre controla seus fundos e chaves" }
+      "settlement": {
+        "title": "Liquidação instantânea",
+        "description": "As transações são liquidadas em segundos na Stellar Soroban"
+      },
+      "currency": {
+        "title": "Multimoeda",
+        "description": "Aceite USDC e converta automaticamente para moeda local"
+      },
+      "custody": {
+        "title": "Não custodial",
+        "description": "Você sempre controla seus fundos e chaves"
+      }
     }
   },
   "forgotPassword": {
@@ -62,6 +93,151 @@
       "invalidEmail": "Por favor, insira um endereço de e-mail válido.",
       "tooManyRequests": "Muitas tentativas. Aguarde alguns minutos e tente novamente.",
       "generic": "Algo deu errado. Por favor, tente novamente mais tarde."
+    }
+  },
+  "resetPassword": {
+    "title": "Definir uma nova senha",
+    "description": "Escolha uma senha forte para sua conta.",
+    "newPasswordLabel": "Nova senha",
+    "confirmPasswordLabel": "Confirmar senha",
+    "newPasswordPlaceholder": "Digite a nova senha",
+    "confirmPasswordPlaceholder": "Redigite a nova senha",
+    "requirements": {
+      "minLength": "Pelo menos 8 caracteres",
+      "uppercase": "Uma letra maiúscula",
+      "lowercase": "Uma letra minúscula",
+      "number": "Um número",
+      "special": "Um caractere especial"
+    },
+    "submit": "Redefinir senha",
+    "submitting": "Redefinindo…",
+    "success": {
+      "title": "Senha redefinida com sucesso",
+      "description": "Sua senha foi atualizada e todas as outras sessões foram revogadas. Por favor, entre com sua nova senha.",
+      "loginLink": "Entrar"
+    },
+    "errors": {
+      "tokenExpired": "Este link de redefinição expirou. Solicite um novo.",
+      "tokenInvalid": "Este link de redefinição é inválido. Solicite um novo.",
+      "passwordMismatch": "As senhas não coincidem.",
+      "passwordWeak": "A senha não atende aos requisitos.",
+      "tooManyRequests": "Muitas tentativas. Aguarde alguns minutos e tente novamente.",
+      "generic": "Algo deu errado. Por favor, tente novamente mais tarde."
+    }
+  },
+  "onboarding": {
+    "gettingStarted": "Começando",
+    "stepProgress": "Passo {{current}} de {{total}}",
+    "dismissAriaLabel": "Fechar assistente de introdução",
+    "skip": "Pular",
+    "skipAll": "Pular tudo",
+    "connected": "Conectado",
+    "goToStep": "Ir para o passo {{number}}",
+    "steps": {
+      "connectWallet": {
+        "title": "Conecte sua carteira Freighter",
+        "description": "Vincule sua carteira Stellar para começar a aceitar pagamentos USDC na rede Stellar.",
+        "cta": "Conectar carteira"
+      },
+      "createPaymentLink": {
+        "title": "Crie seu primeiro link de pagamento",
+        "description": "Gere um link de pagamento reutilizável ou código QR para compartilhar com seus clientes.",
+        "cta": "Criar link de pagamento"
+      },
+      "setupBankAccount": {
+        "title": "Configure sua conta bancária",
+        "description": "Adicione os dados da sua conta bancária nigeriana para habilitar liquidações USDC → NGN.",
+        "cta": "Configurar liquidações"
+      },
+      "testPayment": {
+        "title": "Teste um pagamento",
+        "description": "Experimente o ambiente sandbox para verificar sua integração antes de ir ao ar.",
+        "cta": "Abrir sandbox"
+      }
+    }
+  },
+  "walletConnect": {
+    "title": "Conectar com WalletConnect",
+    "description": "Digitalize o QR code ou copie o URI para parear sua carteira móvel.",
+    "scanPrompt": "Digitalize este QR code com sua carteira móvel para conectar.",
+    "qrAriaLabel": "QR code do WalletConnect",
+    "copyUri": "Copiar URI do link",
+    "copyAriaLabel": "Copiar o URI do WalletConnect para a área de transferência",
+    "copied": "URI copiado",
+    "tryAgain": "Tentar novamente",
+    "status": {
+      "connecting": "Conectando…",
+      "reconnecting": "Reconectando…",
+      "approving": "Aprove a solicitação na sua carteira…",
+      "connected": "Carteira conectada",
+      "signing": "Assine a solicitação na sua carteira…",
+      "disconnected": "Carteira desconectada",
+      "error": "Erro de conexão"
+    },
+    "notConfigured": {
+      "title": "WalletConnect não configurado",
+      "description": "Este aplicativo não tem um ID de projeto do WalletConnect, então o pareamento de carteira móvel não está disponível.",
+      "developerHintPrefix": "Defina",
+      "developerHintSuffix": "com um ID de projeto do WalletConnect Cloud para habilitar este recurso."
+    },
+    "errors": {
+      "unknown": "Algo deu errado durante a conexão.",
+      "startFailed": "Não foi possível iniciar a sessão do WalletConnect."
+    }
+  },
+  "validation": {
+    "paymentLink": {
+      "labelMin": "O rótulo do link de pagamento deve ter pelo menos 2 caracteres",
+      "amountCurrencyRequired": "Valor e moeda são obrigatórios"
+    },
+    "merchantProfile": {
+      "businessNameRequired": "O nome comercial é obrigatório",
+      "countryRequired": "O país é obrigatório",
+      "industryRequired": "O setor é obrigatório",
+      "websiteHttps": "O site deve ser uma URL HTTPS válida",
+      "emailInvalid": "Informe um endereço de e-mail válido"
+    },
+    "editPaymentLink": {
+      "labelRequired": "O rótulo é obrigatório",
+      "urlInvalid": "O URL de redirecionamento deve ser um URL válido"
+    }
+  },
+  "zod": {
+    "errors": {
+      "invalidType": "Entrada inválida: esperado {{expected}}, recebido {{received}}",
+      "invalidTypeNoReceived": "Entrada inválida: esperado {{expected}}",
+      "tooSmall": {
+        "string": "Deve ter pelo menos {{minimum}} caracteres",
+        "stringExclusive": "Deve ter mais de {{minimum}} caracteres",
+        "number": "Deve ser maior ou igual a {{minimum}}",
+        "numberExclusive": "Deve ser maior que {{minimum}}",
+        "array": "Deve ter pelo menos {{minimum}} itens",
+        "arrayExclusive": "Deve ter mais de {{minimum}} itens",
+        "default": "Deve ser maior ou igual a {{minimum}}",
+        "defaultExclusive": "Deve ser maior que {{minimum}}"
+      },
+      "tooBig": {
+        "string": "Deve ter no máximo {{maximum}} caracteres",
+        "stringExclusive": "Deve ter menos de {{maximum}} caracteres",
+        "number": "Deve ser menor ou igual a {{maximum}}",
+        "numberExclusive": "Deve ser menor que {{maximum}}",
+        "array": "Deve ter no máximo {{maximum}} itens",
+        "arrayExclusive": "Deve ter menos de {{maximum}} itens",
+        "default": "Deve ser menor ou igual a {{maximum}}",
+        "defaultExclusive": "Deve ser menor que {{maximum}}"
+      },
+      "invalidFormat": {
+        "email": "Endereço de e-mail inválido",
+        "url": "URL inválido",
+        "regex": "Sequência inválida: deve corresponder ao formato esperado",
+        "default": "Formato inválido"
+      },
+      "invalidValue": "Valor inválido: esperava-se um destes: {{values}}",
+      "notMultipleOf": "Entrada inválida: esperava-se um múltiplo de {{divisor}}",
+      "unrecognizedKeys": "Chaves não reconhecidas no objeto: {{keys}}",
+      "invalidUnion": "Entrada inválida",
+      "invalidKey": "Chave inválida no objeto",
+      "invalidElement": "Elemento inválido na matriz"
     }
   }
 }

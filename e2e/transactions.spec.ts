@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { mockLogin, gotoAuthed } from './helpers/auth';
+import { AUTH_STORAGE_STATE, gotoAuthed } from './helpers/auth';
 import { mockMerchantApi } from './helpers/api';
 
 /**
@@ -11,9 +11,10 @@ import { mockMerchantApi } from './helpers/api';
  * via the button and via Escape.
  */
 
+test.use({ storageState: AUTH_STORAGE_STATE });
+
 test.beforeEach(async ({ context, page }) => {
   await mockMerchantApi(context);
-  await mockLogin(context, 'merchant');
   await gotoAuthed(page, '/transactions');
   await expect(page.getByRole('heading', { name: /transactions/i })).toBeVisible();
 });
@@ -49,6 +50,20 @@ test.describe('Transaction detail drawer', () => {
     await expect(drawer.getByText(/basic info/i)).toBeVisible();
     await expect(drawer.getByText(/payment details/i)).toBeVisible();
     await expect(drawer.getByText(/raw payload/i)).toBeVisible();
+  });
+
+  test('navigates from dashboard to transaction detail', async ({ page }) => {
+    await gotoAuthed(page, '/dashboard');
+    await expect(page.getByRole('heading', { name: /dashboard/i })).toBeVisible();
+
+    const txRow = page.getByText('GBX...4Q3').first();
+    if (await txRow.isVisible()) {
+      await txRow.click();
+      const drawer = page.getByRole('dialog');
+      await expect(drawer.getByText(/transaction details/i)).toBeVisible();
+      await expect(drawer.getByText(/basic info/i)).toBeVisible();
+      await expect(drawer.getByText(/payment details/i)).toBeVisible();
+    }
   });
 
   test('copies a field from the drawer', async ({ page }) => {

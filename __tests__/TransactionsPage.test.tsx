@@ -58,6 +58,7 @@ jest.mock("@/lib/api/hooks", () => ({
   usePayments: () => ({
     data: mockPayments,
     isLoading: false,
+    isFetching: false,
     error: null,
     refetch: jest.fn(),
   }),
@@ -116,7 +117,8 @@ jest.mock("@/components/ui/network-tooltip", () => ({
 // ── next/navigation (not used in page but required by deps) ──────────────────
 jest.mock("next/navigation", () => ({
   usePathname: () => "/transactions",
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 // ── lucide-react icons ────────────────────────────────────────────────────────
@@ -135,6 +137,16 @@ jest.mock("lucide-react", () => {
     SearchX: icon("SearchX"),
     ExternalLink: icon("ExternalLink"),
     Loader2: icon("Loader2"),
+    ArrowUp: icon("ArrowUp"),
+    ArrowDown: icon("ArrowDown"),
+    ArrowUpDown: icon("ArrowUpDown"),
+    ChevronDown: icon("ChevronDown"),
+    FileSpreadsheet: icon("FileSpreadsheet"),
+    FileText: icon("FileText"),
+    FileJson: icon("FileJson"),
+    Check: icon("Check"),
+    CheckIcon: icon("CheckIcon"),
+    ChevronRightIcon: icon("ChevronRightIcon"),
   };
 });
 
@@ -328,6 +340,8 @@ describe("TransactionsPage — CSV export downloads the filtered dataset", () =>
   it("exports every row of the dataset and toasts the row count", async () => {
     renderPage();
     fireEvent.click(getExportButton());
+    const csvItem = await screen.findByRole("menuitem", { name: /export as csv/i });
+    fireEvent.click(csvItem);
 
     await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Exported 2 rows"));
 
@@ -386,5 +400,32 @@ describe("TransactionsPage — existing functionality", () => {
     renderPage();
     expect(screen.getByText("GBX...4Q3")).toBeInTheDocument();
     expect(screen.getByText("GCY...8R2")).toBeInTheDocument();
+  });
+});
+
+describe("TransactionsPage — table responsiveness and accessibility", () => {
+  beforeEach(() => {
+    mockIsOnline.mockReturnValue(true);
+  });
+
+  it("wraps the desktop table in an overflow-x scroll container", () => {
+    renderPage();
+    const container = screen.getByTestId("transactions-table-scroll-container");
+    expect(container).toBeInTheDocument();
+    expect(container).toHaveClass("overflow-x-auto");
+  });
+
+  it("sets scope='col' on all table header cells", () => {
+    renderPage();
+    const headers = screen.getAllByRole("columnheader");
+    expect(headers.length).toBeGreaterThan(0);
+    headers.forEach((th) => {
+      expect(th).toHaveAttribute("scope", "col");
+    });
+  });
+
+  it("includes accessible labels on search and filter inputs", () => {
+    renderPage();
+    expect(screen.getByLabelText("Search transactions")).toBeInTheDocument();
   });
 });

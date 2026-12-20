@@ -2,25 +2,42 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Loader2, CheckCircle2, AlertTriangle, Copy, RefreshCw, X } from 'lucide-react';
+import { Loader2, CheckCircle2, AlertTriangle, Copy, RefreshCw, Settings } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui';
 import { Button } from '@/components/ui';
 import {
   getWalletConnectClient,
+  isWalletConnectConfigured,
   resetWalletConnectClient,
+  WalletConnectConfigError,
+} from '@/lib/stellar/walletconnect';
+import type {
+  StellarWalletConnectNetwork,
   WalletConnectStatus,
   WalletConnectSession,
 } from '@/lib/stellar/walletconnect';
-
-// ─── Copy-to-clipboard helper ─────────────────────────────────────────────────
+import { useAppTranslation } from '@/lib/i18n/useAppTranslation';
 
 function useCopyUri(uri: string) {
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    },
+    [],
+  );
+
   const copy = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(uri);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopied(false);
+      }, 2000);
     } catch {
       // Clipboard API unavailable — silently ignore
     }
@@ -28,67 +45,95 @@ function useCopyUri(uri: string) {
   return { copied, copy };
 }
 
-// ─── Status copy map ──────────────────────────────────────────────────────────
+type WalletConnectStatusLabelKey =
+  | 'walletConnect.status.connecting'
+  | 'walletConnect.status.reconnecting'
+  | 'walletConnect.status.approving'
+  | 'walletConnect.status.connected'
+  | 'walletConnect.status.signing'
+  | 'walletConnect.status.disconnected'
+  | 'walletConnect.status.error';
 
-const STATUS_LABEL: Record<WalletConnectStatus, string> = {
-  idle: '',
-  connecting: 'Waiting for wallet to scan…',
-  approving: 'Approving session…',
-  connected: 'Wallet connected',
-  signing: 'Waiting for signature in wallet…',
-  disconnected: 'Disconnected',
-  error: 'Connection failed',
+// `idle` has no label of its own (nothing is shown in that state), so it is
+// deliberately omitted here rather than mapped to an empty translation key.
+const STATUS_LABEL_KEY: Record<Exclude<WalletConnectStatus, 'idle'>, WalletConnectStatusLabelKey> = {
+  connecting: 'walletConnect.status.connecting',
+  reconnecting: 'walletConnect.status.reconnecting',
+  approving: 'walletConnect.status.approving',
+  connected: 'walletConnect.status.connected',
+  signing: 'walletConnect.status.signing',
+  disconnected: 'walletConnect.status.disconnected',
+  error: 'walletConnect.status.error',
 };
-
-// ─── Props ────────────────────────────────────────────────────────────────────
 
 interface WalletConnectModalProps {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  /** Called with the Stellar G-address once the session is established */
+  network: StellarWalletConnectNetwork;
   onConnected: (session: WalletConnectSession) => void;
 }
-
-// ─── Component ────────────────────────────────────────────────────────────────
 
 export function WalletConnectModal({
   open,
   onOpenChange,
+  network,
   onConnected,
 }: WalletConnectModalProps) {
+  const { t } = useAppTranslation();
   const [uri, setUri] = useState<string>('');
   const [status, setStatus] = useState<WalletConnectStatus>('idle');
   const [errorMsg, setErrorMsg] = useState<string>('');
+  const [statusDetail, setStatusDetail] = useState<string>('');
+  // Missing NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID (issue #500): retrying cannot
+  // help, so this gets its own state instead of the generic "Connection failed".
+  const [configError, setConfigError] = useState(false);
   const { copied, copy } = useCopyUri(uri);
 
-  // Track whether this modal instance started the connection so we don't
-  // attempt to start it twice on Strict Mode double-mount.
   const startedRef = useRef(false);
-  // Guard against stale session callbacks after the modal is closed.
+  const startedNetworkRef = useRef<StellarWalletConnectNetwork | null>(null);
   const closedRef = useRef(false);
+  const sessionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearSessionTimer = useCallback(() => {
+    if (sessionTimerRef.current) {
+      clearTimeout(sessionTimerRef.current);
+      sessionTimerRef.current = null;
+    }
+  }, []);
 
   const startConnection = useCallback(async () => {
+    const activeNetwork = network;
     startedRef.current = true;
+    startedNetworkRef.current = activeNetwork;
     closedRef.current = false;
+    clearSessionTimer();
     setUri('');
     setErrorMsg('');
+    setStatusDetail('');
     setStatus('idle');
+    setConfigError(false);
 
-    // Always get a fresh client so keys/topics are rotated
+    if (!isWalletConnectConfigured()) {
+      setConfigError(true);
+      return;
+    }
+
     resetWalletConnectClient();
-    const client = getWalletConnectClient();
+    const client = getWalletConnectClient(activeNetwork);
 
     client.onStatus((s, detail) => {
-      if (closedRef.current) return;
+      if (closedRef.current || startedNetworkRef.current !== activeNetwork) return;
       setStatus(s);
-      if (s === 'error') setErrorMsg(detail ?? 'Unknown error');
+      setStatusDetail(detail ?? '');
+      if (s === 'error') setErrorMsg(detail ?? t('walletConnect.errors.unknown'));
     });
 
     client.onSession((session) => {
-      if (closedRef.current) return;
-      // Brief pause so the user sees the "connected" tick before the modal closes
-      setTimeout(() => {
-        if (closedRef.current) return;
+      if (closedRef.current || startedNetworkRef.current !== activeNetwork) return;
+      if (sessionTimerRef.current) clearTimeout(sessionTimerRef.current);
+      sessionTimerRef.current = setTimeout(() => {
+        sessionTimerRef.current = null;
+        if (closedRef.current || startedNetworkRef.current !== activeNetwork) return;
         onOpenChange(false);
         onConnected(session);
       }, 800);
@@ -96,70 +141,113 @@ export function WalletConnectModal({
 
     try {
       const wcUri = await client.connect();
+      if (closedRef.current || startedNetworkRef.current !== activeNetwork) return;
       setUri(wcUri);
     } catch (err) {
+      if (closedRef.current || startedNetworkRef.current !== activeNetwork) return;
+      if (err instanceof WalletConnectConfigError) {
+        setConfigError(true);
+        return;
+      }
       setStatus('error');
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to start WalletConnect');
+      setErrorMsg(err instanceof Error ? err.message : t('walletConnect.errors.startFailed'));
     }
-  }, [onOpenChange, onConnected]);
+  }, [network, onOpenChange, onConnected, t, clearSessionTimer]);
 
-  // Start a connection whenever the modal opens
   useEffect(() => {
     if (!open) {
       closedRef.current = true;
       startedRef.current = false;
+      startedNetworkRef.current = null;
+      clearSessionTimer();
       return;
     }
     closedRef.current = false;
-    if (startedRef.current) return;
+    if (startedRef.current && startedNetworkRef.current === network) return;
     void startConnection();
-  }, [open, startConnection]);
+  }, [open, network, startConnection, clearSessionTimer]);
 
-  // Tear down the WebSocket when the modal is closed without completing
+  useEffect(
+    () => () => {
+      if (sessionTimerRef.current) clearTimeout(sessionTimerRef.current);
+    },
+    [],
+  );
+
   const handleOpenChange = useCallback(
     (v: boolean) => {
       if (!v) {
         closedRef.current = true;
+        clearSessionTimer();
+        getWalletConnectClient(network).abortInitialization();
         resetWalletConnectClient();
         setUri('');
         setStatus('idle');
         setErrorMsg('');
+        setStatusDetail('');
+        setConfigError(false);
         startedRef.current = false;
+        startedNetworkRef.current = null;
       }
       onOpenChange(v);
     },
-    [onOpenChange],
+    [onOpenChange, network, clearSessionTimer],
   );
 
-  // ── Render ──────────────────────────────────────────────────────────────────
-
-  const showQr = uri && status !== 'connected' && status !== 'error';
+  const showQr =
+    uri &&
+    status !== 'connected' &&
+    status !== 'error' &&
+    status !== 'reconnecting';
   const showSpinner =
-    status === 'approving' || status === 'signing' || (status === 'connecting' && !uri);
+    status === 'approving' ||
+    status === 'signing' ||
+    status === 'reconnecting' ||
+    (status === 'connecting' && !uri);
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Connect with WalletConnect</DialogTitle>
+          <DialogTitle>{t('walletConnect.title')}</DialogTitle>
           <DialogDescription className="sr-only">
-            Scan the QR code with your Stellar mobile wallet to connect.
+            {t('walletConnect.description')}
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col items-center gap-5 py-2" aria-live="polite">
-          {/* QR code */}
+          {configError && (
+            <div
+              role="alert"
+              className="w-full rounded-lg border border-border bg-muted/50 p-4 text-sm flex items-start gap-2"
+            >
+              <Settings className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
+              <div>
+                <p className="font-medium">{t('walletConnect.notConfigured.title')}</p>
+                <p className="text-muted-foreground mt-1">
+                  {t('walletConnect.notConfigured.description')}
+                </p>
+                {process.env.NODE_ENV !== 'production' && (
+                  <p className="text-muted-foreground mt-2 text-xs">
+                    {t('walletConnect.notConfigured.developerHintPrefix')}{' '}
+                    <code className="font-mono">NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID</code>{' '}
+                    {t('walletConnect.notConfigured.developerHintSuffix')}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
           {showQr && (
             <div className="flex flex-col items-center gap-3 w-full">
               <p className="text-sm text-muted-foreground text-center">
-                Scan with your Stellar mobile wallet (Lobstr, Solar, or any
-                WalletConnect v2 compatible wallet).
+                {t('walletConnect.scanPrompt')}
               </p>
 
               <div
                 className="rounded-xl border border-border bg-white p-3 shadow-sm"
                 role="img"
-                aria-label="WalletConnect QR code"
+                aria-label={t('walletConnect.qrAriaLabel')}
               >
                 <QRCodeSVG
                   value={uri}
@@ -169,56 +257,54 @@ export function WalletConnectModal({
                 />
               </div>
 
-              {/* Copy URI button */}
               <Button
                 variant="outline"
                 size="sm"
                 className="w-full text-xs"
                 onClick={copy}
-                aria-label="Copy WalletConnect URI to clipboard"
+                aria-label={t('walletConnect.copyAriaLabel')}
               >
                 {copied ? (
                   <>
                     <CheckCircle2 className="w-3.5 h-3.5 mr-1.5 text-success" />
-                    Copied
+                    {t('walletConnect.copied')}
                   </>
                 ) : (
                   <>
                     <Copy className="w-3.5 h-3.5 mr-1.5" />
-                    Copy URI
+                    {t('walletConnect.copyUri')}
                   </>
                 )}
               </Button>
             </div>
           )}
 
-          {/* Spinner overlay for approving / signing states */}
           {showSpinner && (
             <div className="flex flex-col items-center gap-3 py-6">
               <Loader2 className="w-10 h-10 text-primary animate-spin" />
               <p className="text-sm text-muted-foreground text-center">
-                {STATUS_LABEL[status]}
+                {status === 'reconnecting' && statusDetail
+                  ? statusDetail
+                  : t(STATUS_LABEL_KEY[status as Exclude<WalletConnectStatus, 'idle'>])}
               </p>
             </div>
           )}
 
-          {/* Connected confirmation */}
           {status === 'connected' && (
             <div className="flex flex-col items-center gap-3 py-6">
               <CheckCircle2 className="w-10 h-10 text-success" />
               <p className="text-sm font-medium text-center">
-                {STATUS_LABEL.connected}
+                {t(STATUS_LABEL_KEY.connected)}
               </p>
             </div>
           )}
 
-          {/* Error state */}
           {status === 'error' && (
             <div className="w-full rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm flex flex-col gap-3">
               <div className="flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 text-destructive mt-0.5 shrink-0" />
                 <div>
-                  <p className="font-medium text-destructive">Connection failed</p>
+                  <p className="font-medium text-destructive">{t('walletConnect.status.error')}</p>
                   {errorMsg && (
                     <p className="text-destructive/80 mt-1 break-words">{errorMsg}</p>
                   )}
@@ -231,30 +317,17 @@ export function WalletConnectModal({
                 onClick={startConnection}
               >
                 <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
-                Try again
+                {t('walletConnect.tryAgain')}
               </Button>
             </div>
           )}
 
-          {/* Status label while waiting (connecting + URI already shown via QR) */}
           {status === 'connecting' && uri && (
             <p className="text-xs text-muted-foreground flex items-center gap-1.5">
               <span className="inline-block w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-              {STATUS_LABEL.connecting}
+              {t(STATUS_LABEL_KEY.connecting)}
             </p>
           )}
-        </div>
-
-        {/* Footer cancel */}
-        <div className="pt-1">
-          <Button
-            variant="ghost"
-            className="w-full"
-            onClick={() => handleOpenChange(false)}
-          >
-            <X className="w-4 h-4 mr-1.5" />
-            Cancel
-          </Button>
         </div>
       </DialogContent>
     </Dialog>

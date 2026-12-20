@@ -9,8 +9,7 @@ import { ArrowUpRight, ArrowDownLeft, Inbox, RefreshCcw, ExternalLink, Loader2, 
 import { getStellarExplorerTxUrl } from '@/lib/utils/explorer';
 import { useTransactionHistory, type StellarPayment } from '@/lib/hooks/useTransactionHistory';
 import { useWalletStore } from '@/lib/store/walletStore';
-import { useWalletStore } from '@/lib/store/walletStore';
-import { useTransactionHistory } from '@/lib/hooks/useTransactionHistory';
+import { useAuthStore } from '@/lib/store/authStore';
 
 export type WalletTx = StellarPayment;
 
@@ -50,10 +49,23 @@ const WalletActivityItem = memo(function WalletActivityItem({ tx }: { tx: Wallet
   );
 });
 
-export function WalletActivityHistory({ address: explicitAddress }: { address?: string | null }) {
+export function WalletActivityHistory() {
+  // Single source of truth: the wallet store. The address is no longer drilled
+  // in from the page (issue #761). Mock/preview sessions are keyed by the
+  // merchant's own Stellar public key, so it stays as the fallback used when no
+  // wallet is connected.
   const storeAddress = useWalletStore((s) => s.address);
-  const activeAddress = explicitAddress || storeAddress;
-  const { transactions, loading, error, refetch } = useTransactionHistory(20, activeAddress);
+  const userId = useAuthStore((s) => s.user?.id ?? null);
+  const activeAddress = storeAddress || userId || null;
+  const {
+    transactions,
+    loading,
+    error,
+    refetch,
+    loadMore,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useTransactionHistory(20, activeAddress);
   const parentRef = useRef<HTMLDivElement>(null);
 
   const virtualizer = useVirtualizer({
@@ -97,7 +109,7 @@ export function WalletActivityHistory({ address: explicitAddress }: { address?: 
             <Loader2 className="w-6 h-6 animate-spin text-primary" />
             <p className="text-xs text-muted-foreground">Fetching on-chain transactions from Horizon...</p>
           </div>
-        ) : error ? (
+        ) : error && transactions.length === 0 ? (
           <EmptyState
             icon={Inbox}
             title="Failed to load transactions"
@@ -111,32 +123,70 @@ export function WalletActivityHistory({ address: explicitAddress }: { address?: 
             description="On-chain transactions will appear here once your wallet receives or sends payments."
           />
         ) : (
-          <div
-            ref={parentRef}
-            className="h-[300px] overflow-auto"
-          >
+          <div className="space-y-3">
             <div
-              style={{
-                height: `${virtualizer.getTotalSize()}px`,
-                width: '100%',
-                position: 'relative',
-              }}
+              ref={parentRef}
+              className="h-[300px] overflow-auto"
             >
-              {virtualizer.getVirtualItems().map((virtualRow) => (
-                <div
-                  key={virtualRow.key}
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    width: '100%',
-                    height: `${virtualRow.size}px`,
-                    transform: `translateY(${virtualRow.start}px)`,
-                  }}
+              <div
+                style={{
+                  height: `${virtualizer.getTotalSize()}px`,
+                  width: '100%',
+                  position: 'relative',
+                }}
+              >
+                {virtualizer.getVirtualItems().map((virtualRow) => (
+                  <div
+                    key={transactions[virtualRow.index]?.id ?? virtualRow.key}
+                    ref={virtualizer.measureElement}
+                    data-index={virtualRow.index}
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      width: '100%',
+                      height: `${virtualRow.size}px`,
+                      transform: `translateY(${virtualRow.start}px)`,
+                    }}
+                  >
+                    <WalletActivityItem tx={transactions[virtualRow.index]} />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-col items-center gap-2 pt-1">
+              {error && (
+                <p className="text-xs text-destructive text-center" role="alert">
+                  {error}
+                </p>
+              )}
+              {hasNextPage ? (
+                <Button
+                  variant="outline"
+                  className="min-h-[44px] rounded-lg"
+                  onClick={() => { void loadMore(); }}
+                  disabled={isFetchingNextPage}
+                  aria-label="Load more wallet transactions"
                 >
-                  <WalletActivityItem tx={transactions[virtualRow.index]} />
-                </div>
-              ))}
+                  {isFetchingNextPage ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />
+                      Loading more…
+                    </>
+                  ) : (
+                    'Load more'
+                  )}
+                </Button>
+              ) : (
+                <p
+                  className="text-xs text-muted-foreground"
+                  data-testid="wallet-activity-end"
+                  role="status"
+                >
+                  End of transaction history
+                </p>
+              )}
             </div>
           </div>
         )}

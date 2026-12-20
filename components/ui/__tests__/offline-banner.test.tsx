@@ -27,11 +27,27 @@ const bannerText = () => screen.queryByText(/you are offline/i);
 beforeEach(() => {
   mockOnline = false;
   act(() => {
-    useOfflineStore.setState({ isOnline: true, dismissed: false });
+    useOfflineStore.setState({
+      isOnline: true,
+      isApiReachable: true,
+      dismissed: false,
+    });
   });
 });
 
+afterEach(() => {
+  jest.useRealTimers();
+});
+
 describe('OfflineBanner', () => {
+  it('uses sticky positioning instead of fixed overlay to avoid overlapping headers', () => {
+    renderBanner();
+    const alert = screen.getByRole('alert');
+    expect(alert.className).toContain('sticky');
+    expect(alert.className).toContain('top-0');
+    expect(alert.className).not.toContain('fixed');
+  });
+
   it('reflects useOfflineStore connectivity state', () => {
     renderBanner();
     // Store transitioned to offline on mount -> banner visible.
@@ -40,8 +56,54 @@ describe('OfflineBanner', () => {
     act(() => {
       useOfflineStore.getState().setIsOnline(true);
     });
-    // Back online per the store -> banner hidden.
+    // Back online per the store -> banner hidden and reconnected notice shown.
     expect(bannerText()).not.toBeInTheDocument();
+    expect(screen.getByText(/connection restored/i)).toBeInTheDocument();
+  });
+
+  it('shows API unreachable message when online but API is unreachable', () => {
+    mockOnline = true;
+    renderBanner();
+
+    act(() => {
+      useOfflineStore.getState().setIsApiReachable(false);
+    });
+
+    expect(screen.getByText(/api server is unreachable/i)).toBeInTheDocument();
+  });
+
+  it('auto-dismisses the Connection restored notice after 3 seconds', () => {
+    jest.useFakeTimers();
+    renderBanner();
+    expect(bannerText()).toBeInTheDocument();
+
+    act(() => {
+      useOfflineStore.getState().setIsOnline(true);
+    });
+    expect(screen.getByText(/connection restored/i)).toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(2999);
+    });
+    expect(screen.getByText(/connection restored/i)).toBeInTheDocument();
+
+    act(() => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(screen.queryByText(/connection restored/i)).not.toBeInTheDocument();
+  });
+
+  it('allows manually dismissing the Connection restored notice', () => {
+    renderBanner();
+    act(() => {
+      useOfflineStore.getState().setIsOnline(true);
+    });
+
+    expect(screen.getByText(/connection restored/i)).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: /dismiss connection restored notification/i })
+    );
+    expect(screen.queryByText(/connection restored/i)).not.toBeInTheDocument();
   });
 
   it('is dismissible and reappears on the next offline transition', () => {

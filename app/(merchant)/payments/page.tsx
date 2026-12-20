@@ -23,6 +23,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui';
 import { trimInput } from '@/lib/utils/sanitize';
 import { useNotify } from '@/lib/hooks/useNotify';
+import { API_URL } from '@/lib/config';
 import { usePayments, type ApiPayment } from '@/lib/api/hooks';
 import { apiClient } from '@/lib/api/axios';
 import Link from 'next/link';
@@ -37,7 +38,7 @@ interface PaymentLinkCardProps {
 }
 
 const PaymentLinkCard = memo(function PaymentLinkCard({ link, onEdit, onDelete, onShowQr }: PaymentLinkCardProps) {
-  const baseUrl = process.env.NEXT_PUBLIC_API_URL ?? '';
+  const baseUrl = API_URL;
   const fullUrl = `${baseUrl}/pay/${link.id}`;
 
   return (
@@ -152,6 +153,15 @@ export default function PaymentsPage() {
       return matchesSearch && matchesStatus && matchesAsset;
     });
   }, [links, searchTerm, statusFilter, assetFilter]);
+
+  const hasActiveFilters = searchTerm !== '' || statusFilter !== 'all' || assetFilter !== 'all';
+
+  const resetFilters = () => {
+    setSearchTerm('');
+    setStatusFilter('all');
+    setAssetFilter('all');
+    setCurrentPage(1);
+  };
 
   const totalPages = Math.ceil(filteredLinks.length / pageSize) || 1;
   const paginatedLinks = useMemo(() => {
@@ -502,9 +512,10 @@ export default function PaymentsPage() {
       ) : paginatedLinks.length === 0 ? (
         <EmptyState
           icon={Link2}
-          title={searchTerm ? "No payment links match your search" : "No payment links yet"}
-          description={searchTerm ? "Try clearing search or filters to see all links." : "Create your first payment link to start accepting crypto payments from customers."}
+          title={hasActiveFilters ? "No payment links match your filters" : "No payment links yet"}
+          description={hasActiveFilters ? "Try adjusting or clearing your filters to see more results." : "Create your first payment link to start accepting crypto payments from customers."}
           action={{ label: 'New Payment Link', onClick: () => setIsCreateOpen(true) }}
+          secondaryAction={hasActiveFilters ? { label: 'Reset filters', onClick: resetFilters } : undefined}
         />
       ) : (
         <>
@@ -662,7 +673,7 @@ export default function PaymentsPage() {
           onOpenChange={(open) => {
             if (!open) setSelectedQrLink(null);
           }}
-          value={`${process.env.NEXT_PUBLIC_API_URL ?? ''}/pay/${selectedQrLink.id}`}
+          value={`${API_URL}/pay/${selectedQrLink.id}`}
           title={selectedQrLink.source ?? 'Payment Link'}
           amountUsdc={selectedQrLink.amountUsdc}
         />

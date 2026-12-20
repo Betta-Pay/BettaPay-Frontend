@@ -34,13 +34,46 @@ describe('Card', () => {
     expect(screen.getByText('Footer content').closest('[data-slot="card-footer"]')).toBeInTheDocument();
   });
 
-  it('applies the card data attributes and size prop', () => {
-    render(<Card size="sm" data-testid="payment-card" />);
+  it('applies the card data attributes, hairline border, elevation, and size prop', () => {
+    render(<Card size="sm" interactive data-testid="payment-card" />);
 
     const card = screen.getByTestId('payment-card');
 
     expect(card).toHaveAttribute('data-slot', 'card');
     expect(card).toHaveAttribute('data-size', 'sm');
+    expect(card).toHaveAttribute('data-interactive', '');
+    expect(card).toHaveClass(
+      'border',
+      'border-border',
+      'shadow-card',
+      'hover:shadow-card-hover',
+      'motion-reduce:transition-none',
+      'data-[size=sm]:[--card-spacing:0.75rem]'
+    );
+  });
+
+  it('standardizes header, content, and footer spacing rhythm', () => {
+    render(
+      <Card>
+        <CardHeader className="border-b">
+          <CardTitle>Header</CardTitle>
+        </CardHeader>
+        <CardContent>Content</CardContent>
+        <CardFooter>Footer</CardFooter>
+      </Card>
+    );
+
+    expect(screen.getByText('Header').closest('[data-slot="card-header"]')).toHaveClass(
+      'px-[var(--card-spacing)]'
+    );
+    expect(screen.getByText('Content').closest('[data-slot="card-content"]')).toHaveClass(
+      'px-[var(--card-spacing)]'
+    );
+    expect(screen.getByText('Footer').closest('[data-slot="card-footer"]')).toHaveClass(
+      'border-t',
+      'border-border',
+      'p-[var(--card-spacing)]'
+    );
   });
 
   it('renders title with the correct semantic element', () => {

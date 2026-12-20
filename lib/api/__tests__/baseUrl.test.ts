@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-require-imports */
+/* eslint-disable @typescript-eslint/no-require-imports */
 import type { AxiosInstance } from 'axios';
 
 // Verifies that the API base URL is resolved per request rather than captured
@@ -22,7 +22,7 @@ describe('api base URL resolution', () => {
     // recording adapter BEFORE the SUT is required, so the instance it creates
     // inherits the adapter from the axios defaults it was merged from.
     const axios = require('axios');
-    axios.defaults.adapter = (config: any) => {
+    axios.defaults.adapter = (config: import("axios").InternalAxiosRequestConfig) => {
       seenBaseUrls.push(config.baseURL);
       seenTimeouts.push(config.timeout);
       return Promise.resolve({
@@ -44,7 +44,7 @@ describe('api base URL resolution', () => {
 
   afterEach(() => {
     resetApiBaseUrl();
-    delete (window as any).__BETTAPAY_API_URL__;
+    delete (window as Window & typeof globalThis & { __BETTAPAY_API_URL__?: string }).__BETTAPAY_API_URL__;
   });
 
   it('applies a new base URL to subsequent requests', async () => {
@@ -74,10 +74,51 @@ describe('api base URL resolution', () => {
   it('strips trailing slashes so paths join cleanly', () => {
     setApiBaseUrl('https://qa.bettapay.io/');
     expect(getApiBaseUrl()).toBe('https://qa.bettapay.io');
+    expect(getApiBaseUrl().endsWith('/')).toBe(false);
+
+    setApiBaseUrl('https://qa.bettapay.io///');
+    expect(getApiBaseUrl()).toBe('https://qa.bettapay.io');
+    expect(getApiBaseUrl().endsWith('/')).toBe(false);
+  });
+
+  it('never returns a URL ending with / even when given root slashes or empty strings', () => {
+    setApiBaseUrl('/');
+    expect(getApiBaseUrl().endsWith('/')).toBe(false);
+    expect(getApiBaseUrl()).not.toBe('');
+
+    setApiBaseUrl('///');
+    expect(getApiBaseUrl().endsWith('/')).toBe(false);
+
+    setApiBaseUrl('   ');
+    expect(getApiBaseUrl().endsWith('/')).toBe(false);
+  });
+
+  it('handles NEXT_PUBLIC_API_URL with trailing slashes and relative paths cleanly', async () => {
+    const originalEnv = process.env.NEXT_PUBLIC_API_URL;
+    try {
+      process.env.NEXT_PUBLIC_API_URL = 'https://api.env.bettapay.io///';
+      expect(getApiBaseUrl()).toBe('https://api.env.bettapay.io');
+      expect(getApiBaseUrl().endsWith('/')).toBe(false);
+
+      process.env.NEXT_PUBLIC_API_URL = '/api/v1///';
+      expect(getApiBaseUrl()).toBe('/api/v1');
+      expect(getApiBaseUrl().endsWith('/')).toBe(false);
+    } finally {
+      if (originalEnv === undefined) {
+        delete process.env.NEXT_PUBLIC_API_URL;
+      } else {
+        process.env.NEXT_PUBLIC_API_URL = originalEnv;
+      }
+    }
+  });
+
+  it('handles SSR fallback consistently when window is undefined', () => {
+    expect(getApiBaseUrl().endsWith('/')).toBe(false);
+    expect(getApiBaseUrl()).toBe('http://localhost:3001');
   });
 
   it('reads a runtime global when no override is set', async () => {
-    (window as any).__BETTAPAY_API_URL__ = 'https://runtime.bettapay.io';
+    (window as Window & typeof globalThis & { __BETTAPAY_API_URL__?: string }).__BETTAPAY_API_URL__ = 'https://runtime.bettapay.io';
     await apiClient.get('/api/payments');
 
     expect(seenBaseUrls[0]).toBe('https://runtime.bettapay.io');
