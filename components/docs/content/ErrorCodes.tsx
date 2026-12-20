@@ -1,5 +1,17 @@
 import { errorCatalog } from '@/lib/docs/errors';
-import { SectionShell, Code, Callout } from './primitives';
+import {
+  ANCHOR_OFFSET_CLASS,
+  SectionShell,
+  P,
+  Code,
+  Ul,
+  Callout,
+  Table,
+  TableHeadRow,
+  TableHeaderCell,
+  TableRow,
+  TableCell,
+} from './primitives';
 import { Snippet } from './Snippet';
 
 const errorShape = `{
@@ -28,67 +40,75 @@ export function ErrorCodes() {
       <Snippet code={errorShape} lang="json" filename="Error envelope" />
 
       {/* Summary table */}
-      <div className="mt-8 overflow-x-auto rounded-xl border border-border">
-        <table className="w-full min-w-[520px] border-collapse text-left">
-          <thead>
-            <tr className="bg-muted/40">
-              <th className="py-2.5 pl-4 pr-4 text-xs font-semibold text-muted-foreground">Code</th>
-              <th className="py-2.5 pr-4 text-xs font-semibold text-muted-foreground">HTTP</th>
-              <th className="py-2.5 pr-4 text-xs font-semibold text-muted-foreground">Meaning</th>
-            </tr>
-          </thead>
-          <tbody>
-            {errorCatalog.map((entry) => (
-              <tr key={entry.code} className="border-t border-border align-top">
-                <td className="py-2.5 pl-4 pr-4">
-                  <a
-                    href={`#error-${entry.code.toLowerCase()}`}
-                    className="font-mono text-xs font-medium text-primary underline-offset-4 hover:underline"
-                  >
-                    {entry.code}
-                  </a>
-                </td>
-                <td className="py-2.5 pr-4">
-                  <span className={`inline-flex rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold ${statusTone(entry.status)}`}>
-                    {entry.status}
-                  </span>
-                </td>
-                <td className="py-2.5 pr-4 text-xs leading-relaxed text-muted-foreground">{entry.meaning}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table minWidth="md">
+        <thead>
+          <TableHeadRow>
+            <TableHeaderCell>Code</TableHeaderCell>
+            <TableHeaderCell>HTTP</TableHeaderCell>
+            <TableHeaderCell>Meaning</TableHeaderCell>
+          </TableHeadRow>
+        </thead>
+        <tbody>
+          {errorCatalog.map((entry) => (
+            <TableRow key={entry.code}>
+              <TableCell>
+                <a
+                  href={`#error-${entry.code.toLowerCase()}`}
+                  className="font-mono text-xs font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  {entry.code}
+                </a>
+              </TableCell>
+              <TableCell>
+                <span
+                  className={`inline-flex rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold ${statusTone(entry.status)}`}
+                >
+                  {entry.status}
+                </span>
+              </TableCell>
+              <TableCell className="text-xs leading-relaxed text-muted-foreground">
+                {entry.meaning}
+              </TableCell>
+            </TableRow>
+          ))}
+        </tbody>
+      </Table>
 
       {/* Detail per code */}
-      <div className="mt-10 space-y-6">
+      <div className="space-y-6">
         {errorCatalog.map((entry) => (
           <div
             key={entry.code}
-            id={`error-${entry.code.toLowerCase()}`}
-            className="scroll-mt-24 rounded-2xl border border-border bg-card/40 p-5"
+            className="min-w-0 rounded-2xl border border-border bg-card/40 p-5"
           >
             <div className="flex flex-wrap items-center gap-2">
-              <h4 className="font-mono text-sm font-semibold text-foreground">{entry.code}</h4>
-              <span className={`inline-flex rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold ${statusTone(entry.status)}`}>
+              <h4
+                id={`error-${entry.code.toLowerCase()}`}
+                className={`${ANCHOR_OFFSET_CLASS} break-words font-mono text-sm font-semibold text-foreground`}
+              >
+                {entry.code}
+              </h4>
+              <span
+                className={`inline-flex rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold ${statusTone(entry.status)}`}
+              >
                 {entry.status}
               </span>
             </div>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{entry.meaning}</p>
+            <P className="mt-2">{entry.meaning}</P>
 
             <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Common causes
             </p>
-            <ul className="mt-2 ml-1 space-y-1.5 text-sm leading-relaxed text-muted-foreground [&>li]:relative [&>li]:pl-5 [&>li]:before:absolute [&>li]:before:left-0 [&>li]:before:text-primary [&>li]:before:content-['▸']">
+            <Ul className="mt-2">
               {entry.causes.map((cause) => (
                 <li key={cause}>{cause}</li>
               ))}
-            </ul>
+            </Ul>
 
             <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               How to resolve
             </p>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{entry.resolution}</p>
+            <P className="mt-2">{entry.resolution}</P>
           </div>
         ))}
       </div>

@@ -1,6 +1,17 @@
 import type { SchemaField } from '@/lib/docs/types';
 import { SchemaTable } from '../SchemaTable';
-import { SectionShell, SubSection, P, Code, Callout } from './primitives';
+import {
+  SectionShell,
+  SubSection,
+  P,
+  Code,
+  Callout,
+  Table,
+  TableHeadRow,
+  TableHeaderCell,
+  TableRow,
+  TableCell,
+} from './primitives';
 import { Snippet } from './Snippet';
 
 const EVENT_TYPES: Array<{ type: string; when: string }> = [
@@ -70,26 +81,26 @@ export function WebhookEvents() {
     >
       <SubSection id="webhook-event-types" title="Event types">
         <P>The gateway emits the following events:</P>
-        <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full min-w-[480px] border-collapse text-left">
-            <thead>
-              <tr className="bg-muted/40">
-                <th className="py-2.5 pl-4 pr-4 text-xs font-semibold text-muted-foreground">Event</th>
-                <th className="py-2.5 pr-4 text-xs font-semibold text-muted-foreground">Emitted when</th>
-              </tr>
-            </thead>
-            <tbody>
-              {EVENT_TYPES.map((event) => (
-                <tr key={event.type} className="border-t border-border align-top">
-                  <td className="py-2.5 pl-4 pr-4">
-                    <code className="font-mono text-xs font-medium text-foreground">{event.type}</code>
-                  </td>
-                  <td className="py-2.5 pr-4 text-xs leading-relaxed text-muted-foreground">{event.when}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table minWidth="sm">
+          <thead>
+            <TableHeadRow>
+              <TableHeaderCell>Event</TableHeaderCell>
+              <TableHeaderCell>Emitted when</TableHeaderCell>
+            </TableHeadRow>
+          </thead>
+          <tbody>
+            {EVENT_TYPES.map((event) => (
+              <TableRow key={event.type}>
+                <TableCell>
+                  <code className="font-mono text-xs font-medium text-foreground">{event.type}</code>
+                </TableCell>
+                <TableCell className="text-xs leading-relaxed text-muted-foreground">
+                  {event.when}
+                </TableCell>
+              </TableRow>
+            ))}
+          </tbody>
+        </Table>
       </SubSection>
 
       <SubSection id="webhook-payload" title="Payload structure">

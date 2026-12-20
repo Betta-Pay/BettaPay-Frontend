@@ -148,12 +148,9 @@ export function Authentication() {
           but decode it correctly:
         </P>
         <Callout variant="warning" title="The payload is base64url, not base64">
-          <code className="font-mono text-foreground">atob()</code> expects standard base64. JWT
-          segments are base64url (<code className="font-mono text-foreground">-</code> and{' '}
-          <code className="font-mono text-foreground">_</code> instead of{' '}
-          <code className="font-mono text-foreground">+</code> and{' '}
-          <code className="font-mono text-foreground">/</code>). Convert first, or the decode fails
-          intermittently depending on the payload bytes.
+          <Code>atob()</Code> expects standard base64. JWT segments are base64url (<Code>-</Code>{' '}
+          and <Code>_</Code> instead of <Code>+</Code> and <Code>/</Code>). Convert first, or the
+          decode fails intermittently depending on the payload bytes.
         </Callout>
         <Snippet code={jwtDecode} lang="javascript" filename="decode-jwt.js" />
         <P>The decoded payload contains:</P>
