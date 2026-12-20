@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Menu } from 'lucide-react';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
-import { docsSectionIds, findNavItemByHref } from '@/lib/docs/navigation';
+import { stripLocalePrefix } from '@/lib/i18n/locales';
+import { docsSectionIds, findNavItem, findNavItemByHref } from '@/lib/docs/navigation';
 import { useScrollSpy } from '@/lib/hooks/useScrollSpy';
 import { DocsSidebar } from './DocsSidebar';
 import { DocsTOC } from './DocsTOC';
@@ -16,41 +17,67 @@ interface DocsLayoutProps {
 }
 
 /**
- * Two-column documentation shell: a 280px sidebar (a slide-out drawer under lg),
- * an 800px-max content column, and a right-hand table of contents on xl. The
- * active section is tracked once here via scroll spy and shared with the
+ * Three-column documentation shell: a 280px sidebar (a slide-out drawer under
+ * lg), an 800px-max content column, and a right-hand table of contents on xl.
+ * The active section is tracked once here via scroll spy — with route-level
+ * docs pages resolving their section from the pathname — and shared with the
  * sidebar, breadcrumbs and TOC.
  */
 export function DocsLayout({ children }: DocsLayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
+
+  // Normalize locale-prefixed and trailing-slash paths so route matching works
+  // the same for `/docs/api`, `/en/docs/api` and `/docs/payments/`.
+  const normalizedPathname = pathname
+    ? stripLocalePrefix(pathname).replace(/\/+$/, '') || '/'
+    : '';
+
+  const routeItem = normalizedPathname
+    ? findNavItemByHref(normalizedPathname) ??
+      (normalizedPathname.startsWith('/docs/')
+        ? findNavItem(normalizedPathname.slice('/docs/'.length))
+        : undefined)
+    : undefined;
+
   const scrolledSection = useScrollSpy(docsSectionIds);
-  const routeItem = pathname ? findNavItemByHref(pathname) : undefined;
   const activeSection = routeItem?.id ?? scrolledSection;
+
+  const closeMobile = useCallback(() => setMobileOpen(false), []);
+
+  // Close the drawer when navigating to a new docs page.
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <Header />
 
       {/* Mobile navigation bar (hamburger + breadcrumb) */}
-      <div className="sticky top-16 z-30 flex h-12 items-center gap-3 border-b border-border bg-card/80 px-4 backdrop-blur-sm lg:hidden">
+      <div className="sticky top-16 z-30 flex h-12 min-w-0 items-center gap-3 border-b border-border bg-card/80 px-4 backdrop-blur-sm lg:hidden">
         <button
+          ref={menuButtonRef}
           type="button"
           onClick={() => setMobileOpen(true)}
           aria-label="Open documentation navigation"
           aria-expanded={mobileOpen}
-          className="flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          aria-controls="docs-mobile-navigation"
+          aria-haspopup="dialog"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <Menu className="h-5 w-5" aria-hidden="true" />
         </button>
-        <DocsBreadcrumbs activeSection={activeSection} />
+        <DocsBreadcrumbs activeSection={activeSection} className="min-w-0 flex-1" />
       </div>
 
       <div className="mx-auto flex w-full max-w-[1400px] flex-1">
         <DocsSidebar
           activeSection={activeSection}
           mobileOpen={mobileOpen}
-          onMobileClose={() => setMobileOpen(false)}
+          onMobileClose={closeMobile}
+          triggerRef={menuButtonRef}
         />
 
         {/* `main-content` matches the root layout's skip link; `data-docs-content`
