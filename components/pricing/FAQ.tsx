@@ -138,41 +138,21 @@ export function FAQ() {
   return (
     <div className="max-w-3xl mx-auto">
       <FaqStructuredData />
-      <div className="mb-5">
-        <label htmlFor="pricing-faq-search" className="sr-only">
-          Search frequently asked questions
-        </label>
-        <Input
-          id="pricing-faq-search"
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search FAQs..."
-          aria-controls="pricing-faq-results"
-        />
-        <p className="mt-2 text-sm text-muted-foreground" aria-live="polite">
-          {matchingEntries.length} {matchingEntries.length === 1 ? 'question' : 'questions'}
-          {normalizedQuery ? ' found' : ''}
-        </p>
-      </div>
-      {matchingEntries.length ? (
-        <Accordion
-          id="pricing-faq-results"
-          value={openQuestion}
-          onValueChange={(next) => setOpenQuestion([next[next.length - 1]])}
-        >
-          {matchingEntries.map((entry) => (
-            <AccordionItem key={entry.question} value={entry.question}>
-              <AccordionTrigger>{entry.question}</AccordionTrigger>
-              <AccordionContent>{highlightAnswer(entry.answer)}</AccordionContent>
-            </AccordionItem>
-          ))}
-        </Accordion>
-      ) : (
-        <p id="pricing-faq-results" className="py-6 text-sm text-muted-foreground" role="status">
-          No questions match “{normalizedQuery}”. Try another search.
-        </p>
-      )}
+      <Accordion className="space-y-3">
+        {FAQ_ENTRIES.map((entry) => (
+          <AccordionItem
+            key={entry.question}
+            className="rounded-xl border border-border bg-card px-4 shadow-sm transition-colors last:border-b data-[open]:border-primary/30 sm:px-5"
+          >
+            <AccordionTrigger className="py-4 text-sm sm:py-5 sm:text-base">
+              {entry.question}
+            </AccordionTrigger>
+            <AccordionContent className="pb-4 text-sm leading-relaxed sm:pb-5">
+              {entry.answer}
+            </AccordionContent>
+          </AccordionItem>
+        ))}
+      </Accordion>
     </div>
   );
 }
