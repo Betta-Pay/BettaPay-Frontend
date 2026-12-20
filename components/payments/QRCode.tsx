@@ -136,6 +136,23 @@ export interface QRCodeModalProps {
   amountUsdc?: number | string | null;
 }
 
+function escapeHtml(input: string): string {
+  return input
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function sanitizeFilename(title: string): string {
+  const cleaned = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return cleaned || "payment";
+}
+
 /**
  * QRCodeModal Component
  * Full-featured modal for viewing, downloading, printing, and sharing payment link QR codes.
@@ -170,29 +187,26 @@ export function QRCodeModal({
         return;
       }
 
-      // Create high-res scaled canvas for crisp downloading & printing
+      // Create high-res scaled canvas with an explicit white quiet-zone frame
       const scale = 4;
+      const qrSize = canvas.width * scale;
+      const quietZone = Math.round(qrSize * 0.08);
+      const totalSize = qrSize + quietZone * 2;
       const exportCanvas = document.createElement("canvas");
-      const size = canvas.width * scale;
-      exportCanvas.width = size;
-      exportCanvas.height = size;
+      exportCanvas.width = totalSize;
+      exportCanvas.height = totalSize;
 
       const ctx = exportCanvas.getContext("2d");
       if (ctx) {
         ctx.imageSmoothingEnabled = false;
-        // White background padding
         ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(0, 0, size, size);
-        ctx.drawImage(canvas, 0, 0, size, size);
+        ctx.fillRect(0, 0, totalSize, totalSize);
+        ctx.drawImage(canvas, quietZone, quietZone, qrSize, qrSize);
 
         const dataUrl = exportCanvas.toDataURL("image/png");
         const a = document.createElement("a");
-        const sanitizedTitle = (title || "payment")
-          .toLowerCase()
-          .replace(/[^a-z0-9]/g, "-")
-          .replace(/-+/g, "-");
         a.href = dataUrl;
-        a.download = `qrcode-${sanitizedTitle}.png`;
+        a.download = `qrcode-${sanitizeFilename(title || "payment")}.png`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -216,12 +230,8 @@ export function QRCodeModal({
       const svgBlob = new Blob([svgData], { type: "image/svg+xml;charset=utf-8" });
       const svgUrl = URL.createObjectURL(svgBlob);
       const a = document.createElement("a");
-      const sanitizedTitle = (title || "payment")
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, "-")
-        .replace(/-+/g, "-");
       a.href = svgUrl;
-      a.download = `qrcode-${sanitizedTitle}.svg`;
+      a.download = `qrcode-${sanitizeFilename(title || "payment")}.svg`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -283,11 +293,15 @@ export function QRCodeModal({
       return;
     }
 
+    const safeTitle = escapeHtml(title || "Payment Link");
+    const safeValue = escapeHtml(value);
+    const safeAmount = amountUsdc ? escapeHtml(String(amountUsdc)) : "";
+
     const printDoc = `
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Print QR Code - ${title}</title>
+          <title>Print QR Code - ${safeTitle}</title>
           <style>
             @page { size: auto; margin: 20mm; }
             body {
@@ -341,13 +355,13 @@ export function QRCodeModal({
         <body>
           <div class="card">
             <div class="badge">BettaPay Payment</div>
-            <h1>${title}</h1>
-            ${amountUsdc ? `<div class="amount">${amountUsdc} USDC</div>` : ""}
+            <h1>${safeTitle}</h1>
+            ${safeAmount ? `<div class="amount">${safeAmount} USDC</div>` : ""}
             <div class="qr-container">
               <img src="${dataUrl}" alt="Payment QR Code" />
             </div>
             <p class="instructions">Scan to pay with crypto</p>
-            <p class="url">${value}</p>
+            <p class="url">${safeValue}</p>
           </div>
           <div class="footer">Powered by BettaPay</div>
           <script>
@@ -367,74 +381,97 @@ export function QRCodeModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false} className="sm:max-w-md bg-card border-border/50 max-h-[90dvh] overflow-y-auto">
+      <DialogContent showCloseButton={false} className="sm:max-w-md bg-card border-border/60 max-h-[90dvh] overflow-y-auto">
         <DialogHeader className="text-center sm:text-center">
           <DialogTitle className="text-xl font-bold">{title}</DialogTitle>
           <DialogDescription>{subtitle}</DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col items-center py-4 space-y-4" ref={containerRef}>
-          {/* Main QR Display */}
-          <div className="p-4 bg-white border border-border/80 rounded-2xl shadow-sm flex flex-col items-center">
+        <div className="flex flex-col items-center py-3 space-y-4" ref={containerRef}>
+          {/* High-contrast white quiet-zone framing card */}
+          <div
+            data-testid="qr-quiet-zone"
+            role="img"
+            aria-label={`QR code for ${title}`}
+            className="flex flex-col items-center rounded-2xl border-2 border-neutral-200 bg-white p-5 sm:p-6 shadow-md ring-1 ring-black/5"
+          >
             <QRCodeCanvas
               value={value}
-              size={210}
+              size={216}
               level="H"
-              includeMargin
+              marginSize={4}
               bgColor="#FFFFFF"
               fgColor="#000000"
+              role="presentation"
+              aria-hidden="true"
             />
-            {/* Hidden SVG for vector SVG download */}
+            {/* Hidden SVG for crisp vector SVG download */}
             <div className="hidden">
               <QRCodeSVG
                 value={value}
                 size={512}
                 level="H"
-                includeMargin
+                marginSize={4}
                 bgColor="#FFFFFF"
                 fgColor="#000000"
               />
             </div>
+            <span className="mt-3 text-[11px] font-medium tracking-wide text-neutral-600">
+              Scan to pay with BettaPay
+            </span>
           </div>
 
-          {amountUsdc && (
-            <div className="px-3 py-1 bg-success/10 text-success text-sm font-semibold rounded-full border border-success/20">
+          {amountUsdc ? (
+            <div className="px-3.5 py-1 bg-success/10 text-success text-sm font-semibold tabular-nums rounded-full border border-success/20">
               Amount: {amountUsdc} USDC
+            </div>
+          ) : (
+            <div className="px-3.5 py-1 bg-muted text-muted-foreground text-xs font-medium rounded-full border border-border/60">
+              Open amount
             </div>
           )}
 
-          {/* Truncated payment link display */}
-          <div className="w-full bg-muted/50 rounded-lg p-2.5 border border-border/50 flex items-center justify-between gap-2">
-            <span className="text-xs font-mono text-muted-foreground truncate flex-1 select-all">
+          {/* Payment link bar with copy button */}
+          <div className="w-full rounded-xl border border-border/60 bg-muted/50 p-2 flex items-center justify-between gap-2">
+            <span
+              className="pl-1.5 text-xs font-mono text-muted-foreground truncate flex-1 select-all"
+              title={value}
+            >
               {value}
             </span>
             <Button
               type="button"
-              variant="ghost"
-              size="icon"
+              variant="secondary"
+              size="sm"
               onClick={handleCopyLink}
-              className="h-7 w-7 text-muted-foreground hover:text-foreground shrink-0"
+              className="h-8 gap-1.5 px-2.5 text-xs font-medium shrink-0"
               title="Copy payment link"
               aria-label="Copy payment link"
             >
               {copied ? (
-                <Check className="h-3.5 w-3.5 text-success" />
+                <>
+                  <Check className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+                  <span>Copied</span>
+                </>
               ) : (
-                <Copy className="h-3.5 w-3.5" />
+                <>
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Copy Link</span>
+                </>
               )}
             </Button>
           </div>
 
           {/* Action buttons for Download, Print, Share */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full pt-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full pt-1">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={handleDownloadPNG}
-              className="flex items-center justify-center gap-1.5 border-border/60 hover:bg-muted text-xs"
+              className="min-h-[40px] flex items-center justify-center gap-1.5 border-border/60 hover:border-primary/40 hover:bg-muted text-xs font-medium"
             >
-              <Download className="w-3.5 h-3.5" />
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
               <span>PNG</span>
             </Button>
 
@@ -443,9 +480,9 @@ export function QRCodeModal({
               variant="outline"
               size="sm"
               onClick={handleDownloadSVG}
-              className="flex items-center justify-center gap-1.5 border-border/60 hover:bg-muted text-xs"
+              className="min-h-[40px] flex items-center justify-center gap-1.5 border-border/60 hover:border-primary/40 hover:bg-muted text-xs font-medium"
             >
-              <Download className="w-3.5 h-3.5" />
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
               <span>SVG</span>
             </Button>
 
@@ -454,9 +491,9 @@ export function QRCodeModal({
               variant="outline"
               size="sm"
               onClick={handlePrint}
-              className="flex items-center justify-center gap-1.5 border-border/60 hover:bg-muted text-xs"
+              className="min-h-[40px] flex items-center justify-center gap-1.5 border-border/60 hover:border-primary/40 hover:bg-muted text-xs font-medium"
             >
-              <Printer className="w-3.5 h-3.5" />
+              <Printer className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Print</span>
             </Button>
 
@@ -465,15 +502,15 @@ export function QRCodeModal({
               variant="outline"
               size="sm"
               onClick={handleShare}
-              className="flex items-center justify-center gap-1.5 border-border/60 hover:bg-muted text-xs"
+              className="min-h-[40px] flex items-center justify-center gap-1.5 border-border/60 hover:border-primary/40 hover:bg-muted text-xs font-medium"
             >
-              <Share2 className="w-3.5 h-3.5" />
+              <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Share</span>
             </Button>
           </div>
         </div>
 
-        <DialogFooter className="sm:justify-center">
+        <DialogFooter className="border-t border-border/50 pt-3 sm:justify-center">
           <Button
             type="button"
             variant="ghost"

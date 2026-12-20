@@ -1083,6 +1083,11 @@ export default function PaymentsPage() {
           }}
           value={`${API_URL}/pay/${selectedQrLink.id}`}
           title={selectedQrLink.source ?? 'Payment Link'}
+          subtitle={
+            isDeactivated(selectedQrLink)
+              ? 'This payment link is currently deactivated'
+              : 'Scan with any smartphone or Stellar wallet to pay'
+          }
           amountUsdc={selectedQrLink.amountUsdc}
         />
       )}
