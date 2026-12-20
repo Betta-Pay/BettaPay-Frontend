@@ -104,7 +104,7 @@ export const RevenueChartSection = memo(function RevenueChartSection({
   return (
     <Card className="lg:col-span-4 border border-border bg-card shadow-sm">
       <CardHeader className="pb-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <CardTitle className="text-base font-semibold text-foreground">
               Revenue Over Time
@@ -113,21 +113,22 @@ export const RevenueChartSection = memo(function RevenueChartSection({
               USDC received to your merchant wallet
             </p>
             {/* Header total — derived from same chartData that RevenueChart renders */}
-            <p className="text-sm font-bold text-foreground mt-1.5" aria-label={`Total revenue ${formattedTotal} US dollars`}>
+            <p className="text-sm font-bold text-foreground tabular-nums mt-1.5" aria-label={`Total revenue ${formattedTotal} US dollars`}>
               Total · ${formattedTotal}
             </p>
           </div>
-          <div className="flex items-center gap-1 bg-muted rounded-lg p-1" role="group" aria-label="Select period">
+          <div className="inline-flex items-center gap-1 bg-muted rounded-lg p-1 self-start sm:self-auto" role="group" aria-label="Select period">
             {PERIOD_OPTIONS.map((p) => (
               <button
                 key={p}
+                type="button"
                 onClick={() => handlePeriodChange(p)}
                 aria-pressed={activePeriod === p}
                 className={cn(
-                  'min-h-[44px] min-w-[44px] px-3 py-1 rounded-md text-xs font-semibold transition-all',
+                  'min-h-[36px] min-w-[44px] px-3 py-1 rounded-md text-xs font-semibold transition-all',
                   activePeriod === p
-                    ? 'bg-card text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-muted-foreground'
+                    ? 'bg-card text-foreground shadow-xs border border-border/60'
+                    : 'text-muted-foreground hover:text-foreground'
                 )}
               >
                 {p}
@@ -150,16 +151,20 @@ export const RevenueChartSection = memo(function RevenueChartSection({
         </ErrorBoundary>
         )}
         {/* Summary row — all values derived from chartData */}
-        <div className="flex items-center gap-6 pt-4 border-t border-border mt-2">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-4 border-t border-border mt-2">
           <div>
             <p className="text-xs text-muted-foreground">Peak day</p>
-            <p className="text-sm font-semibold text-foreground">{peak ? `${peak.name} · $${formatNumber(peak.total, undefined, { maximumFractionDigits: 0 })}` : '—'}</p>
+            <p className="text-sm font-semibold text-foreground tabular-nums">
+              {peak ? `${peak.name} · $${formatNumber(peak.total, undefined, { maximumFractionDigits: 0 })}` : '—'}
+            </p>
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Weekly avg</p>
-            <p className="text-sm font-semibold text-foreground">${formatNumber(weeklyAvg, undefined, { maximumFractionDigits: 0 })}</p>
+            <p className="text-sm font-semibold text-foreground tabular-nums">
+              ${formatNumber(weeklyAvg, undefined, { maximumFractionDigits: 0 })}
+            </p>
           </div>
-          <div className="ml-auto flex items-center gap-1 text-emerald-600 text-xs font-semibold bg-emerald-50 px-3 py-1.5 rounded-full">
+          <div className="ml-auto flex items-center gap-1 text-status-ok text-xs font-semibold bg-status-ok-bg border border-status-ok-border px-3 py-1.5 rounded-full tabular-nums">
             <TrendingUp className="w-3 h-3" aria-hidden="true" />
             +18.4% WoW
           </div>

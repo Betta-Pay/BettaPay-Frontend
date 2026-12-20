@@ -33,28 +33,28 @@ const EVENT_CONFIG: Record<
 > = {
   payment_received: {
     icon: Zap,
-    color: "text-emerald-600",
-    bgColor: "bg-emerald-500/10",
+    color: "text-status-ok",
+    bgColor: "bg-status-ok-bg border border-status-ok-border",
   },
   settlement_initiated: {
     icon: Send,
-    color: "text-blue-600",
-    bgColor: "bg-blue-500/10",
+    color: "text-status-info",
+    bgColor: "bg-status-info-bg border border-status-info-border",
   },
   settlement_completed: {
     icon: CheckCircle2,
-    color: "text-emerald-600",
-    bgColor: "bg-emerald-500/10",
+    color: "text-status-ok",
+    bgColor: "bg-status-ok-bg border border-status-ok-border",
   },
   webhook_delivered: {
     icon: Webhook,
-    color: "text-purple-600",
-    bgColor: "bg-purple-500/10",
+    color: "text-status-progress",
+    bgColor: "bg-status-progress-bg border border-status-progress-border",
   },
   api_key_used: {
     icon: KeyRound,
-    color: "text-amber-600",
-    bgColor: "bg-amber-500/10",
+    color: "text-status-warn",
+    bgColor: "bg-status-warn-bg border border-status-warn-border",
   },
 };
 
@@ -72,12 +72,15 @@ function ConnectionDot({
   if (status === "connected") {
     return (
       <span
-        className="relative flex h-2 w-2"
+        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-status-ok-bg text-status-ok border border-status-ok-border"
         title="Live — receiving real-time updates"
         aria-label="Live connection"
       >
-        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+        <span className="relative flex h-2 w-2" aria-hidden="true">
+          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75" />
+          <span className="relative inline-flex rounded-full h-2 w-2 bg-success" />
+        </span>
+        Live
       </span>
     );
   }
@@ -85,11 +88,12 @@ function ConnectionDot({
   if (status === "polling") {
     return (
       <span
-        className="relative flex h-2 w-2"
+        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-status-warn-bg text-status-warn border border-status-warn-border"
         title="Polling every 30 seconds (real-time unavailable)"
         aria-label="Polling mode"
       >
-        <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-400" />
+        <span className="relative inline-flex rounded-full h-2 w-2 bg-warning" aria-hidden="true" />
+        Polling
       </span>
     );
   }
@@ -100,8 +104,8 @@ function ConnectionDot({
 function PollingBanner({ status }: { status: ActivityConnectionStatus }) {
   if (status !== "polling") return null;
   return (
-    <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-400 text-xs mb-2">
-      <WifiOff className="w-3 h-3 shrink-0" />
+    <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-status-warn-bg text-status-warn border border-status-warn-border text-xs mb-2">
+      <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
       Real-time stream unavailable — refreshing every 30 s
     </div>
   );
@@ -189,10 +193,10 @@ const ActivityItem = memo(function ActivityItem({
         </p>
       </div>
       <div className="flex flex-col items-end gap-1 shrink-0">
-        <span className="text-[11px] text-muted-foreground whitespace-nowrap">
+        <span className="text-[11px] text-muted-foreground whitespace-nowrap tabular-nums">
           {formatTimestamp(event.timestamp)}
         </span>
-        <ChevronRight className="w-3 h-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
+        <ChevronRight className="w-3 h-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" aria-hidden="true" />
       </div>
     </Link>
   );
