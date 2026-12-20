@@ -106,11 +106,18 @@ export function FAQ() {
   return (
     <div className="max-w-3xl mx-auto">
       <FaqStructuredData />
-      <Accordion>
+      <Accordion className="space-y-3">
         {FAQ_ENTRIES.map((entry) => (
-          <AccordionItem key={entry.question}>
-            <AccordionTrigger>{entry.question}</AccordionTrigger>
-            <AccordionContent>{entry.answer}</AccordionContent>
+          <AccordionItem
+            key={entry.question}
+            className="rounded-xl border border-border bg-card px-4 shadow-sm transition-colors last:border-b data-[open]:border-primary/30 sm:px-5"
+          >
+            <AccordionTrigger className="py-4 text-sm sm:py-5 sm:text-base">
+              {entry.question}
+            </AccordionTrigger>
+            <AccordionContent className="pb-4 text-sm leading-relaxed sm:pb-5">
+              {entry.answer}
+            </AccordionContent>
           </AccordionItem>
         ))}
       </Accordion>
