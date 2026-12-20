@@ -110,4 +110,49 @@ describe('QRCodeModal Component', () => {
 
     expect(mockOnOpenChange).toHaveBeenCalledWith(false);
   });
+
+  it('frames the QR code in a high-contrast white quiet-zone card and shows Open amount when omitted', () => {
+    render(
+      <QRCodeModal
+        open={true}
+        onOpenChange={mockOnOpenChange}
+        value={testUrl}
+        title={testTitle}
+      />
+    );
+
+    const quietZone = screen.getByTestId('qr-quiet-zone');
+    expect(quietZone).toHaveClass('bg-white');
+    expect(quietZone).toHaveAttribute('role', 'img');
+    expect(screen.getByText('Open amount')).toBeInTheDocument();
+    expect(screen.getByText('Copy Link')).toBeInTheDocument();
+  });
+
+  it('escapes HTML in title when printing QR signage', () => {
+    const writeMock = jest.fn();
+    const openSpy = jest.spyOn(window, 'open').mockReturnValue({
+      document: {
+        open: jest.fn(),
+        write: writeMock,
+        close: jest.fn(),
+      },
+    } as unknown as Window);
+
+    render(
+      <QRCodeModal
+        open={true}
+        onOpenChange={mockOnOpenChange}
+        value={testUrl}
+        title='<script>alert("xss")</script>'
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Print/i }));
+    expect(writeMock).toHaveBeenCalled();
+    const html = writeMock.mock.calls[0][0] as string;
+    expect(html).not.toContain('<script>alert("xss")</script>');
+    expect(html).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
+
+    openSpy.mockRestore();
+  });
 });
