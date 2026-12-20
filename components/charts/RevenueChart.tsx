@@ -128,23 +128,27 @@ const ChartTooltip = ({ active, payload, label }: ChartTooltipProps) => {
     const cumulative = payload.find((p) => p.dataKey === "volume")?.value;
 
     return (
-      <div
-        className="border rounded-xl p-3 shadow-lg text-sm"
-        style={{
-          backgroundColor: "var(--card)",
-          borderColor: "var(--border)",
-        }}
-      >
-        <p className="font-semibold mb-1" style={{ color: "var(--foreground)" }}>
-          {label}
-        </p>
-        <p className="font-bold" style={{ color: "var(--primary)" }}>
-          {formatUsd(daily ?? 0)}
-        </p>
+      <div className="bg-card border border-border rounded-xl p-3 shadow-dropdown text-sm">
+        <p className="font-semibold text-foreground mb-1.5">{label}</p>
+        <div className="flex items-center justify-between gap-4">
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="w-2 h-2 rounded-full bg-chart-1" aria-hidden="true" />
+            Daily
+          </span>
+          <span className="font-bold text-foreground tabular-nums">
+            {formatUsd(daily ?? 0)}
+          </span>
+        </div>
         {cumulative !== undefined && (
-          <p className="text-xs mt-0.5" style={{ color: "var(--muted-foreground)" }}>
-            Cumulative {formatUsd(cumulative)}
-          </p>
+          <div className="flex items-center justify-between gap-4 mt-1">
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="w-2 h-2 rounded-full bg-chart-2" aria-hidden="true" />
+              Cumulative
+            </span>
+            <span className="text-xs font-semibold text-muted-foreground tabular-nums">
+              {formatUsd(cumulative)}
+            </span>
+          </div>
         )}
       </div>
     );
@@ -235,8 +239,8 @@ export default function RevenueChart({
         >
           <defs>
             <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="var(--primary)" stopOpacity={isDark ? 0.9 : 0.8} />
-              <stop offset="95%" stopColor="var(--primary)" stopOpacity={isDark ? 0.25 : 0.2} />
+              <stop offset="5%" stopColor="var(--chart-1)" stopOpacity={isDark ? 0.9 : 0.85} />
+              <stop offset="95%" stopColor="var(--chart-1)" stopOpacity={isDark ? 0.2 : 0.15} />
             </linearGradient>
           </defs>
           <CartesianGrid
@@ -279,12 +283,12 @@ export default function RevenueChart({
             type="monotone"
             dataKey="volume"
             name="Cumulative volume"
-            stroke="var(--primary)"
+            stroke="var(--chart-2)"
             strokeWidth={2.5}
             dot={false}
             activeDot={{
               r: 5,
-              fill: "var(--primary)",
+              fill: "var(--chart-2)",
               stroke: "var(--card)",
               strokeWidth: 2,
             }}
