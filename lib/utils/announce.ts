@@ -1,53 +1,43 @@
-let timeoutId: ReturnType<typeof setTimeout> | null = null;
-let clearAnnouncerTimeoutId: ReturnType<typeof setTimeout> | null = null;
-let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-let latestMessage = '';
+let announceTimer: ReturnType<typeof setTimeout> | null = null;
+let innerTimer: ReturnType<typeof setTimeout> | null = null;
+let clearTimer: ReturnType<typeof setTimeout> | null = null;
+let lastMessage = '';
 
 export function announce(message: string): void {
   if (typeof document === 'undefined') return;
   const el = document.getElementById('announcer');
   if (!el) return;
 
-  // Clear any pending debounced triggers
-  if (timeoutId) {
-    clearTimeout(timeoutId);
-  }
-  // Clear any scheduled text clearance timers
-  if (clearAnnouncerTimeoutId) {
-    clearTimeout(clearAnnouncerTimeoutId);
-  }
+  // Coalesce identical messages — skip if the same text was just announced.
+  if (message === lastMessage) return;
 
-  // Ensure announcer is configured for polite announcements
+  // Clear any pending announce, inner, or clearance timers from the previous
+  // call. The inner timer must be tracked too, otherwise a rapid follow-up call
+  // can be overwritten by a stale message once its 100ms delay elapses (#1160).
+  if (announceTimer) clearTimeout(announceTimer);
+  if (innerTimer) clearTimeout(innerTimer);
+  if (clearTimer) clearTimeout(clearTimer);
+
   el.setAttribute('aria-live', 'polite');
 
-  // Debounce announcement trigger
-  timeoutId = setTimeout(() => {
-    // Clear live region text to announce clean changes
+  // Single debounce: clear the region, then write the new message.
+  announceTimer = setTimeout(() => {
     el.textContent = '';
-    
-    // Focus screen reader's attention to the new message text
-    setTimeout(() => {
-      el.textContent = message;
 
-      // Clear the live region so duplicate alerts can trigger subsequently
-      clearAnnouncerTimeoutId = setTimeout(() => {
+    innerTimer = setTimeout(() => {
+      el.textContent = message;
+      innerTimer = null;
+
+      // Clear the live region so a subsequent identical message can re-trigger.
+      clearTimer = setTimeout(() => {
         el.textContent = '';
+        // Reset the dedupe guard once the region is empty so the same message
+        // can be announced again later (#1160).
+        lastMessage = '';
+        clearTimer = null;
       }, 1000);
     }, 100);
   }, 500);
 
-  latestMessage = message;
-
-  if (debounceTimer) {
-    clearTimeout(debounceTimer);
-  }
-
-  debounceTimer = setTimeout(() => {
-    el.textContent = '';
-    setTimeout(() => {
-      el.textContent = latestMessage;
-    }, 100);
-    debounceTimer = null;
-  }, 500);
+  lastMessage = message;
 }
-

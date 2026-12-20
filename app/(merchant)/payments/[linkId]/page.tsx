@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useRef, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
@@ -51,12 +51,14 @@ import {
   Globe,
   Activity,
   BarChart3,
+  Check,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDate, formatCurrency } from "@/lib/utils/format";
 import { useNotify } from "@/lib/hooks/useNotify";
 import Link from "next/link";
 import { subDays, format } from "date-fns";
+import { API_URL } from "@/lib/config";
 
 const ClicksChart = dynamic(
   () => import("@/components/charts/ClicksChart"),
@@ -103,7 +105,7 @@ const mockLinkDetails: Record<string, PaymentLinkDetail> = {
   link_01: {
     id: "link_01",
     label: "Consulting Retainer Q3",
-    url: `${process.env.NEXT_PUBLIC_API_URL ?? 'https://betta.pay'}/pay/link_01`,
+    url: `${API_URL || 'https://betta.pay'}/pay/link_01`,
     type: "open",
     amount: null,
     currency: "USDC",
@@ -116,7 +118,7 @@ const mockLinkDetails: Record<string, PaymentLinkDetail> = {
   link_02: {
     id: "link_02",
     label: "E-commerce Checkout",
-    url: `${process.env.NEXT_PUBLIC_API_URL ?? 'https://betta.pay'}/pay/link_02`,
+    url: `${API_URL || 'https://betta.pay'}/pay/link_02`,
     type: "fixed",
     amount: 45.5,
     currency: "USDC",
@@ -129,7 +131,7 @@ const mockLinkDetails: Record<string, PaymentLinkDetail> = {
   link_03: {
     id: "link_03",
     label: "Donation Campaign",
-    url: `${process.env.NEXT_PUBLIC_API_URL ?? 'https://betta.pay'}/pay/link_03`,
+    url: `${API_URL || 'https://betta.pay'}/pay/link_03`,
     type: "open",
     amount: null,
     currency: "USDC",
@@ -223,7 +225,7 @@ export default function PaymentLinkDetailPage() {
   const params = useParams();
   const router = useRouter();
   const notify = useNotify();
-  const linkId = params.linkId as string;
+  const linkId = (params?.linkId as string) ?? '';
 
   const [deactivateOpen, setDeactivateOpen] = useState(false);
   const [isDeactivated, setIsDeactivated] = useState(false);
@@ -235,7 +237,7 @@ export default function PaymentLinkDetailPage() {
   const baseDetails = useMemo<PaymentLinkDetail>(() => mockLinkDetails[linkId] ?? {
     id: linkId,
     label: `Payment Link (${linkId})`,
-    url: `${process.env.NEXT_PUBLIC_API_URL ?? 'https://betta.pay'}/pay/${linkId}`,
+    url: `${API_URL || 'https://betta.pay'}/pay/${linkId}`,
     type: "fixed",
     amount: 100.0,
     currency: "USDC",
@@ -270,10 +272,37 @@ export default function PaymentLinkDetailPage() {
     ? Math.round((linkDetails.uniquePayers / linkDetails.clicks) * 100)
     : 0;
 
-  const handleCopyLink = useCallback(() => {
+  const [copied, setCopied] = useState(false);
+  const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyLink = useCallback(async () => {
     if (!linkDetails) return;
-    navigator.clipboard.writeText(linkDetails.url);
-    notify.success("Link copied to clipboard");
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(linkDetails.url);
+      } else {
+        throw new Error("Clipboard API not available");
+      }
+      if (copyTimeoutRef.current) {
+        clearTimeout(copyTimeoutRef.current);
+      }
+      setCopied(true);
+      notify.success("Link copied to clipboard");
+      copyTimeoutRef.current = setTimeout(() => {
+        setCopied(false);
+        copyTimeoutRef.current = null;
+      }, 2000);
+    } catch {
+      notify.error("Failed to copy link");
+    }
   }, [linkDetails, notify]);
 
   const handleToggleActive = useCallback(() => {
@@ -427,7 +456,7 @@ export default function PaymentLinkDetailPage() {
 
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         {kpiCards.map((card) => {
-          const Icon = card.icon;
+          const Icon = card.icon as unknown as React.ComponentType<{ className?: string }>;
           return (
             <Card
               key={card.label}
@@ -554,7 +583,7 @@ export default function PaymentLinkDetailPage() {
                   className="shrink-0"
                   aria-label="Copy link"
                 >
-                  <Copy className="w-4 h-4" />
+                  {copied ? <Check className="w-4 h-4 text-success" /> : <Copy className="w-4 h-4" />}
                 </Button>
               </div>
             </div>

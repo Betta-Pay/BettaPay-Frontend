@@ -12,6 +12,7 @@
 
 import type { ServiceHealth } from "@/lib/types/health";
 import type { AnchorHealth, AnchorHealthStatus } from "@/lib/types";
+import { API_URL, HORIZON_URL, SOROBAN_RPC_URL, ANCHOR_URL } from "@/lib/config";
 
 // ---------------------------------------------------------------------------
 // Internal helpers
@@ -45,9 +46,7 @@ const now = () => new Date().toISOString();
 // ---------------------------------------------------------------------------
 
 export async function checkHorizon(): Promise<ServiceHealth> {
-  const endpoint =
-    process.env.NEXT_PUBLIC_STELLAR_HORIZON_URL ||
-    "https://horizon-testnet.stellar.org";
+  const endpoint = HORIZON_URL;
 
   try {
     const { latencyMs } = await timed(() =>
@@ -87,9 +86,7 @@ export async function checkHorizon(): Promise<ServiceHealth> {
 // ---------------------------------------------------------------------------
 
 export async function checkSoroban(): Promise<ServiceHealth> {
-  const endpoint =
-    process.env.NEXT_PUBLIC_SOROBAN_RPC_URL ||
-    "https://soroban-testnet.stellar.org";
+  const endpoint = SOROBAN_RPC_URL || "https://soroban-testnet.stellar.org";
 
   try {
     const { latencyMs } = await timed(() =>
@@ -104,9 +101,13 @@ export async function checkSoroban(): Promise<ServiceHealth> {
         }),
         signal: AbortSignal.timeout(5_000),
         cache: "no-store",
-      }).then((r) => {
+      }).then(async (r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
+        const body = await r.json();
+        if (body.error || body.result?.status !== "healthy") {
+          throw new Error("Soroban RPC reported an unhealthy service");
+        }
+        return body;
       })
     );
 
@@ -135,9 +136,7 @@ export async function checkSoroban(): Promise<ServiceHealth> {
 // ---------------------------------------------------------------------------
 
 export async function checkSep24(): Promise<ServiceHealth> {
-  const endpoint =
-    process.env.NEXT_PUBLIC_ANCHOR_URL ||
-    "https://testanchor.stellar.org";
+  const endpoint = ANCHOR_URL;
 
   try {
     const { latencyMs } = await timed(() =>
@@ -220,7 +219,7 @@ export async function checkPostgres(): Promise<ServiceHealth> {
   // (or fallback to the same-origin ping route we expose ourselves).
   const endpoint =
     process.env.BACKEND_HEALTH_URL ||
-    process.env.NEXT_PUBLIC_API_URL ||
+    API_URL ||
     "";
 
   if (!endpoint) {

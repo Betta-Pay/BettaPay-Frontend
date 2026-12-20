@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import { Loader2, Shield, Zap, Globe, ArrowRight } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -11,11 +11,11 @@ import { NetworkTooltip } from '@/components/ui/network-tooltip';
 import { GoogleLogin } from '@react-oauth/google';
 import { useAppTranslation } from '@/lib/i18n/useAppTranslation';
 import { useLogin } from '@/lib/hooks/useLogin';
+import { EmailLoginForm } from '@/components/auth/EmailLoginForm';
+import { MagicLinkForm } from '@/components/auth/MagicLinkForm';
+import { ROUTES } from '@/lib/navigation/routes';
 
-// Module-level sentinel: fires the dev-mode missing-config warning at most
-// once across the lifetime of the JS bundle. Avoids the Strict Mode effect
-// double-fire that would otherwise spam `console.warn`.
-let hasWarnedMissingGoogleClientId = false;
+import { shouldWarnMissingGoogleClientId } from '@/lib/utils/googleWarn';
 
 const WalletModal = dynamic(() => import('@/components/wallet/WalletModal').then(m => m.WalletModal), { ssr: false });
 
@@ -29,6 +29,7 @@ export default function LoginPage() {
   const { t } = useAppTranslation();
   const {
     isWalletLoading,
+    walletModalOpen,
     setWalletModalOpen,
     onGoogleSuccess,
     onWalletConnected,
@@ -38,25 +39,31 @@ export default function LoginPage() {
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim();
   const googleConfigured = Boolean(googleClientId);
 
-  // Surface the missing-config situation to developers exactly once. We
-  // dedupe with a module-level flag because React 18 Strict Mode mounts
-  // useEffects twice in dev, and we don't want to spam the console.
-  if (
-    !googleConfigured &&
-    !hasWarnedMissingGoogleClientId &&
-    process.env.NODE_ENV !== 'production'
-  ) {
-    hasWarnedMissingGoogleClientId = true;
+  // Surface the missing-config situation to developers exactly once. The
+  // warning belongs in an effect, not the render body: render-phase logging
+  // fires twice under React 18 Strict Mode and runs on every render pass
+  // (issue #1127). The module-level sentinel in googleWarn.ts keeps it to a
+  // single log per bundle even though Strict Mode re-runs the effect and the
+  // page may remount during HMR.
+  useEffect(() => {
+    if (googleConfigured) return;
+    if (process.env.NODE_ENV === 'production') return;
+    if (!shouldWarnMissingGoogleClientId()) return;
+
     // eslint-disable-next-line no-console
     console.warn(
       '[BettaPay] Google login is not configured. Set NEXT_PUBLIC_GOOGLE_CLIENT_ID to enable Google sign-in.',
     );
-  }
+  }, [googleConfigured]);
 
   return (
     <div className="w-full animate-in fade-in slide-in-from-bottom-4 duration-500">
       <Suspense fallback={<WalletModalFallback />}>
-        <WalletModal onConnected={onWalletConnected} />
+        <WalletModal 
+          isOpen={walletModalOpen} 
+          onClose={() => setWalletModalOpen(false)} 
+          onConnected={onWalletConnected}
+        />
       </Suspense>
 
       {/* Heading */}
@@ -67,8 +74,21 @@ export default function LoginPage() {
         </p>
       </div>
 
-      {/* Auth buttons */}
+      {/* Auth buttons & Email Form */}
       <div className="space-y-3">
+        {/* Email / Password Sign In Form */}
+        <EmailLoginForm />
+
+        {/* Passwordless: email magic link (issue #466) */}
+        <MagicLinkForm />
+
+        <div className="relative flex items-center py-1">
+          <div className="flex-1 h-px bg-border" />
+          <span className="px-3 text-xs text-muted-foreground font-medium">{t('login.or')}</span>
+          <div className="flex-1 h-px bg-border" />
+        </div>
+
+        {/* Alternate Login Options: Wallet & Google */}
         {googleConfigured ? (
           <div className="flex justify-center [&>div]:w-full rounded-xl overflow-hidden border border-border">
             <GoogleLogin
@@ -99,12 +119,6 @@ export default function LoginPage() {
           </NetworkTooltip>
         )}
 
-        <div className="relative flex items-center py-1">
-          <div className="flex-1 h-px bg-border" />
-          <span className="px-3 text-xs text-muted-foreground font-medium">{t('login.or')}</span>
-          <div className="flex-1 h-px bg-border" />
-        </div>
-
         <Button
           type="button"
           onClick={() => setWalletModalOpen(true)}
@@ -115,13 +129,14 @@ export default function LoginPage() {
           {t('login.connectWallet')}
         </Button>
 
-        {/* Forgot password */}
-        <div className="text-center pt-1">
+        {/* Register link */}
+        <div className="text-center pt-2">
+          <span className="text-xs text-muted-foreground">Don&apos;t have an account? </span>
           <Link
-            href="/auth/forgot-password"
-            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+            href={ROUTES.REGISTER}
+            className="text-xs font-semibold text-primary hover:underline"
           >
-            {t('login.forgotPassword')}
+            Create an account
           </Link>
         </div>
       </div>
@@ -142,13 +157,13 @@ export default function LoginPage() {
           ))}
         </div>
 
-        <a
-          href="/"
+        <Link
+          href={ROUTES.HOME}
           className="mt-6 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
         >
           {t('login.learnMore')}
           <ArrowRight className="w-3 h-3" />
-        </a>
+        </Link>
       </div>
     </div>
   );

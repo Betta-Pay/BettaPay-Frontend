@@ -1,6 +1,6 @@
 "use client";
 
-import { RefreshCw, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
+import { RefreshCw, CheckCircle2, AlertTriangle, XCircle, type LucideIcon } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -23,7 +23,7 @@ import {
 const STATUS_CONFIG: Record<
   ServiceStatus,
   {
-    icon: React.ElementType;
+    icon: LucideIcon;
     label: string;
     tone: StatusTone;
   }
@@ -82,7 +82,8 @@ interface ServiceRowProps {
 
 function ServiceRow({ service }: ServiceRowProps) {
   const config = STATUS_CONFIG[service.status];
-  const Icon = config.icon;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const Icon = config.icon as any;
   const latency = formatLatency(service.latencyMs);
   const checkedAt = formatCheckedAt(service.checkedAt);
 
@@ -193,6 +194,7 @@ export function SystemHealthCard() {
 
   // Determine overall section status for ARIA live region
   const hasUnhealthy = data?.services.some((s) => s.status === "unhealthy");
+  const hasDegraded = data?.services.some((s) => s.status === "degraded");
 
   return (
     <Card className="col-span-3 bg-card border shadow-sm">
@@ -240,8 +242,14 @@ export function SystemHealthCard() {
         >
           {loading
             ? "Loading system health data"
+            : error
+            ? "System health refresh failed; current status is unknown"
+            : !data
+            ? "System health is unavailable"
             : hasUnhealthy
             ? "One or more services are unhealthy"
+            : hasDegraded
+            ? "One or more services are degraded"
             : "All services are operational"}
         </div>
 

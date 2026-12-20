@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
 import { NextRequest } from 'next/server';
-import { generateCsrfToken, CSRF_COOKIE_NAME } from '@/lib/utils/csrf';
+import {
+  buildCsrfSidCookieHeader,
+  CSRF_COOKIE_NAME,
+  deriveCsrfBinding,
+  generateCsrfToken,
+  sessionKeyFromAuthToken,
+} from '@/lib/utils/csrf';
 
 /**
  * GET /api/auth/csrf
@@ -9,9 +15,8 @@ import { generateCsrfToken, CSRF_COOKIE_NAME } from '@/lib/utils/csrf';
  *
  * Call this once before the React app hydrates (e.g. from the root layout
  * server component) to guarantee the `csrf_token` cookie is present.
- * Subsequent calls are cheap: if a valid token is already in the request
- * cookies the same value is echoed back so the existing cookie is refreshed
- * rather than rotated unnecessarily.
+ * Subsequent calls reuse a valid CSRF token, but rebind it to the active
+ * auth_token so a login or token refresh cannot leave a stale session binding.
  *
  * The token IS rotated on every new session (login sets a fresh one via
  * POST /api/auth/session) and on every token refresh (POST /api/auth/refresh).
@@ -25,9 +30,20 @@ import { generateCsrfToken, CSRF_COOKIE_NAME } from '@/lib/utils/csrf';
 export async function GET(req: NextRequest) {
   const isProduction = process.env.NODE_ENV === 'production';
 
-  // Re-use an existing valid token so we don't invalidate in-flight requests.
-  const existing = req.cookies.get(CSRF_COOKIE_NAME)?.value;
-  const token = existing && existing.length === 64 ? existing : generateCsrfToken();
+  // `?rotate=1` forces a brand-new token even when a valid one exists — used
+  // by the client at identity-change moments (e.g. right after logout) so a
+  // token from the previous session cannot linger (issue #486).
+  const forceRotate = req.nextUrl.searchParams.get('rotate') === '1';
+
+  // Otherwise re-use an existing valid token so we don't invalidate in-flight
+  // requests.
+  const { cookies } = await import("next/headers");
+  const cookieStore = await cookies();
+  const existing = cookieStore.get(CSRF_COOKIE_NAME)?.value;
+  const token =
+    !forceRotate && existing && existing.length === 64 ? existing : generateCsrfToken();
+  const authToken = cookieStore.get('auth_token')?.value;
+  const binding = deriveCsrfBinding(token, sessionKeyFromAuthToken(authToken));
 
   const cookieParts = [
     `${CSRF_COOKIE_NAME}=${token}`,
@@ -48,6 +64,9 @@ export async function GET(req: NextRequest) {
       },
     }
   );
+  res.headers.append('Set-Cookie', buildCsrfSidCookieHeader(binding));
+
+  
 
   return res;
 }

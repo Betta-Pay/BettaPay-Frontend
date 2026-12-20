@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/lib/store/authStore';
+import { ROUTES } from '@/lib/navigation/routes';
 import type { SessionCheckResponse } from '@/lib/auth/session';
 
 export function useSessionCheck() {
@@ -12,7 +13,8 @@ export function useSessionCheck() {
   const login = useAuthStore((s) => s.login);
   const logout = useAuthStore((s) => s.logout);
   const router = useRouter();
-  const lastCheckRef = useRef<number>(0);
+  const lastCheckRef = useRef<number | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const fetchSession = useCallback(async (signal?: AbortSignal) => {
     setIsVerifying(true);
@@ -21,8 +23,8 @@ export function useSessionCheck() {
       if (!res.ok) {
         // Session expired or rotated away — clear persisted state and redirect
         // Aligns with middleware's getSessionFromCookies/isSessionValid on auth_token + user_role
-        logout();
-        router.push('/auth/login');
+        await logout();
+        router.replace(ROUTES.LOGIN);
         return null;
       }
       const data = (await res.json().catch(() => null)) as SessionCheckResponse | null;
@@ -55,14 +57,19 @@ export function useSessionCheck() {
   useEffect(() => {
     const onFocus = () => {
       // Throttle to avoid storm on rapid focus
-      if (Date.now() - lastCheckRef.current < 2000) return;
+      if (lastCheckRef.current !== null && Date.now() - lastCheckRef.current < 2000) return;
       lastCheckRef.current = Date.now();
       // Always re-verify when user returns to tab, even if isAuthenticated,
       // so a revoked/rotated session is caught before rendering protected content.
       const ctrl = new AbortController();
       void fetchSession(ctrl.signal);
-      // Abort not needed beyond this call — fire-and-forget
-      setTimeout(() => ctrl.abort(), 5000);
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+      }
+      timeoutRef.current = setTimeout(() => {
+        ctrl.abort();
+        timeoutRef.current = null;
+      }, 5000);
     };
     const onVisibility = () => {
       if (document.visibilityState === 'visible') onFocus();
@@ -70,6 +77,10 @@ export function useSessionCheck() {
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
+      }
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisibility);
     };

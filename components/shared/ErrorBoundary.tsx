@@ -2,20 +2,36 @@
 
 import { Component, type ReactNode } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import { captureException } from "@/lib/errorReporting";
+import { ROUTES } from "@/lib/navigation/routes";
 
 const buttonBase =
   "inline-flex items-center justify-center rounded-lg px-4 h-11 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
+type Fallback = ReactNode | ((reset: () => void) => ReactNode);
+
 interface ErrorBoundaryProps {
   children: ReactNode;
-  /** Optional custom fallback; when omitted the default error card is shown. */
-  fallback?: ReactNode;
+  pathname?: string;
+  fallback?: Fallback;
+  /** Label for the default retry button. */
+  retryLabel?: string;
+  /** Optional callback fired when the user resets the boundary. */
+  onReset?: () => void;
+  /**
+   * Increment (or otherwise change) to remount the children with a clean
+   * state after an error — the React-recommended way for a parent to offer a
+   * programmatic "reset the boundary" action.
+   */
+  resetKey?: string | number;
 }
 
 interface ErrorBoundaryState {
   hasError: boolean;
+  pathname?: string;
+  resetKey?: string | number;
 }
 
 /**
@@ -26,30 +42,55 @@ export class ErrorBoundary extends Component<
   ErrorBoundaryProps,
   ErrorBoundaryState
 > {
-  state: ErrorBoundaryState = { hasError: false };
+  state: ErrorBoundaryState = {
+    hasError: false,
+    pathname: this.props.pathname,
+    resetKey: this.props.resetKey,
+  };
 
   static getDerivedStateFromError(): ErrorBoundaryState {
     return { hasError: true };
   }
 
-  componentDidCatch(error: unknown, info: unknown) {
-    // Log so the failure is still visible in the console during development.
-    console.error("Unhandled render error caught by ErrorBoundary", error, info);
+  static getDerivedStateFromProps(
+    props: ErrorBoundaryProps,
+    state: ErrorBoundaryState,
+  ): ErrorBoundaryState | null {
+    if (props.pathname !== state.pathname) {
+      return { hasError: false, pathname: props.pathname, resetKey: props.resetKey };
+    }
+    if (props.resetKey !== state.resetKey) {
+      // Parent-triggered reset: remount the children with a clean state.
+      return { hasError: false, resetKey: props.resetKey };
+    }
+    return null;
+  }
 
-    // Ship it to the reporting backend with route/store context so production
-    // render crashes are visible to the team, not just to the user.
-    const componentStack = (info as { componentStack?: string } | null)?.componentStack;
+  componentDidCatch(error: unknown, info: unknown) {
+    console.error(
+      "Unhandled render error caught by ErrorBoundary",
+      error,
+      info,
+    );
+    const componentStack = (info as { componentStack?: string } | null)
+      ?.componentStack;
     captureException(error, { source: "boundary", componentStack });
   }
 
   handleReset = () => {
+    this.props.onReset?.();
     // Reset the boundary so the children get a fresh render attempt.
     this.setState({ hasError: false });
   };
 
   render() {
     if (!this.state.hasError) return this.props.children;
-    if (this.props.fallback) return this.props.fallback;
+
+    if (this.props.fallback) {
+      return typeof this.props.fallback === "function"
+        ? this.props.fallback(this.handleReset)
+        : this.props.fallback;
+    }
 
     return (
       <div className="flex min-h-[60vh] items-center justify-center p-4">
@@ -77,10 +118,10 @@ export class ErrorBoundary extends Component<
               className={`${buttonBase} gap-2 bg-primary text-primary-foreground hover:bg-primary/80`}
             >
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
-              Try Again
+              {this.props.retryLabel ?? "Try Again"}
             </button>
             <Link
-              href="/dashboard"
+              href={ROUTES.DASHBOARD}
               className={`${buttonBase} border border-border bg-background hover:bg-muted hover:text-foreground`}
             >
               Go to Dashboard
@@ -90,4 +131,22 @@ export class ErrorBoundary extends Component<
       </div>
     );
   }
+}
+
+export function ErrorBoundaryWithRouter({
+  children,
+  fallback,
+}: {
+  children: ReactNode;
+  fallback?: Fallback;
+}) {
+  // `window.location.pathname` is not reactive: reading it here meant the
+  // boundary kept showing the fallback after a client-side navigation,
+  // because nothing re-rendered with a new `pathname` prop (#1133).
+  const pathname = usePathname();
+  return (
+    <ErrorBoundary pathname={pathname} fallback={fallback}>
+      {children}
+    </ErrorBoundary>
+  );
 }

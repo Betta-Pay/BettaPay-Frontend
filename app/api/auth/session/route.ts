@@ -1,12 +1,36 @@
 import { NextResponse, NextRequest } from 'next/server';
-import { generateCsrfToken, buildCsrfCookieHeader } from '@/lib/utils/csrf';
+import { decodeJwtPayload } from '@/lib/utils/jwt';
+import {
+  generateCsrfToken,
+  buildCsrfCookieHeader,
+  buildCsrfSidCookieHeader,
+  buildCsrfClearCookieHeaders,
+  deriveCsrfBinding,
+  sessionKeyFromAuthToken,
+  verifyCsrfRequest,
+  CSRF_FAILURE_STATUS,
+} from '@/lib/utils/csrf';
 
 export async function GET(req: NextRequest) {
   const token = req.cookies.get('auth_token')?.value;
   const role = req.cookies.get('user_role')?.value;
 
-  if (!token) {
-    return NextResponse.json({ error: 'Session expired' }, { status: 401 });
+  // The HttpOnly cookie is the credential, but a present cookie alone does
+  // not mean its JWT is still usable. Reject malformed/expired tokens before
+  // returning an authenticated session snapshot. Signature verification and
+  // revocation checks remain the backend's responsibility.
+  if (!token || !decodeJwtPayload(token).ok) {
+    const res = NextResponse.json({ error: 'Session expired' }, { status: 401 });
+    const secureFlag = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+    res.headers.set(
+      'Set-Cookie',
+      `auth_token=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax${secureFlag}`,
+    );
+    res.headers.append(
+      'Set-Cookie',
+      `user_role=; Path=/; Max-Age=0; SameSite=Lax${secureFlag}`,
+    );
+    return res;
   }
 
   // In production, validate the token and fetch real user data.
@@ -17,8 +41,11 @@ export async function GET(req: NextRequest) {
       email: role === 'admin' ? 'admin@bettapay.com' : 'merchant@bettapay.com',
       name: role === 'admin' ? 'System Admin' : 'Merchant User',
       role: role || 'merchant',
+      avatarUrl: null,
     },
     token,
+    expiresAt: Date.now() + 1800 * 1000,
+    expiresIn: 1800,
   });
 }
 
@@ -34,11 +61,35 @@ function normalizeRole(role: unknown): string {
   return typeof role === 'string' && KNOWN_ROLES.has(role) ? role : FALLBACK_ROLE;
 }
 
-export async function POST(req: Request) {
-  try {
-    const body = await req.json();
-    const token = body.token;
+const JWT_REGEX = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
+function isValidSessionToken(token: unknown): token is string {
+  if (typeof token !== 'string') return false;
+  if (/[\r\n\s]/.test(token)) return false;
+  return JWT_REGEX.test(token);
+}
+
+export async function POST(req: Request) {
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ ok: false, error: 'Malformed JSON body' }, { status: 400 });
+  }
+
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ ok: false, error: 'Invalid request body' }, { status: 400 });
+  }
+
+  const token = body.token;
+  if (!isValidSessionToken(token)) {
+    return NextResponse.json(
+      { ok: false, error: 'Invalid or malformed session token' },
+      { status: 400 }
+    );
+  }
+
+  try {
     // The role is deliberately NOT read from the request body. It used to be,
     // which meant a caller could mint a `user_role=admin` cookie simply by
     // asking for one — the middleware trusts that cookie for route access.
@@ -47,46 +98,73 @@ export async function POST(req: Request) {
     let confirmedByBackend = false;
     let revokedSessionCount: number | undefined;
 
-    try {
-      const upstreamResponse = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/api/auth/session`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token }),
-          cache: 'no-store',
-        },
-      );
+    const upstreamBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    // Guard: if the upstream URL points back at this very Next.js server
+    // (localhost:3000) skip the upstream call — it would loop back to this
+    // same handler. Fall through to the mock/local path below.
+    const isSelfLoop =
+      upstreamBase.includes('localhost:3000') || upstreamBase.includes('127.0.0.1:3000');
 
-      if (upstreamResponse.ok) {
-        const upstreamBody = (await upstreamResponse.json()) as {
-          revokedSessionCount?: unknown;
-          role?: unknown;
-          user?: { role?: unknown };
-        };
-        if (typeof upstreamBody.revokedSessionCount === 'number') {
-          revokedSessionCount = upstreamBody.revokedSessionCount;
-        }
-        role = normalizeRole(upstreamBody.role ?? upstreamBody.user?.role);
-        confirmedByBackend = true;
-      } else if (upstreamResponse.status === 401 || upstreamResponse.status === 403) {
-        // The backend rejected the token outright — do not set any cookie.
-        return NextResponse.json(
-          { ok: false, error: 'Invalid session token' },
-          { status: 401 },
+    if (!isSelfLoop) {
+      try {
+        const upstreamResponse = await fetch(
+          `${upstreamBase}/api/auth/session`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token }),
+            cache: 'no-store',
+          },
         );
+
+        if (upstreamResponse.ok) {
+          const upstreamBody = (await upstreamResponse.json()) as {
+            revokedSessionCount?: unknown;
+            role?: unknown;
+            user?: { role?: unknown };
+          };
+          if (typeof upstreamBody.revokedSessionCount === 'number') {
+            revokedSessionCount = upstreamBody.revokedSessionCount;
+          }
+          role = normalizeRole(upstreamBody.role ?? upstreamBody.user?.role);
+          confirmedByBackend = true;
+        } else if (upstreamResponse.status === 401 || upstreamResponse.status === 403) {
+          // The backend rejected the token outright — do not set any cookie.
+          return NextResponse.json(
+            { ok: false, error: 'Invalid session token' },
+            { status: 401 },
+          );
+        }
+      } catch {
+        // Local cookie setup remains available when the auth service is offline,
+        // but the session is capped at the least-privilege role.
       }
-    } catch {
-      // Local cookie setup remains available when the auth service is offline,
-      // but the session is capped at the least-privilege role.
+    } else {
+      // Local / mock mode: decode the role directly from the token payload
+      // without verifying the signature (client already did structural checks).
+      try {
+        const payloadB64 = token.split('.')[1];
+        if (payloadB64) {
+          const decoded = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+          role = normalizeRole(decoded.role);
+        }
+      } catch {
+        // keep FALLBACK_ROLE
+      }
+      confirmedByBackend = false;
     }
+
 
     const isProduction = process.env.NODE_ENV === 'production';
     const secureFlag = isProduction ? '; Secure' : '';
 
     // Rotate the CSRF token on every login — this is the primary token rotation
-    // point. A fresh token is tied to the new authenticated session.
+    // point (issue #486). A fresh token is tied to the new authenticated
+    // session, and the HttpOnly `csrf_sid` binding cookie ties it to *this*
+    // session's auth token so a token from a previous visitor / a pre-login
+    // page on the same browser profile can't be replayed.
     const csrfToken = generateCsrfToken();
+    const csrfBinding = deriveCsrfBinding(csrfToken, sessionKeyFromAuthToken(token));
 
     const res = NextResponse.json({ ok: true, revokedSessionCount, role, confirmedByBackend });
 
@@ -102,6 +180,8 @@ export async function POST(req: Request) {
     );
     // csrf_token: non-HttpOnly (JS must read it), SameSite=Strict
     res.headers.append('Set-Cookie', buildCsrfCookieHeader(csrfToken));
+    // csrf_sid: HttpOnly session binding (issue #486)
+    res.headers.append('Set-Cookie', buildCsrfSidCookieHeader(csrfBinding));
 
     return res;
   } catch (error) {
@@ -110,7 +190,15 @@ export async function POST(req: Request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(req: NextRequest | Request) {
+  const csrf = await verifyCsrfRequest(req);
+  if (!csrf.ok) {
+    return NextResponse.json(
+      { ok: false, error: 'CSRF verification failed' },
+      { status: CSRF_FAILURE_STATUS }
+    );
+  }
+
   const isProduction = process.env.NODE_ENV === 'production';
   const secureFlag = isProduction ? '; Secure' : '';
 
@@ -124,10 +212,9 @@ export async function DELETE() {
     'Set-Cookie',
     `user_role=; Path=/; Max-Age=0; SameSite=Lax${secureFlag}`
   );
-  res.headers.append(
-    'Set-Cookie',
-    `csrf_token=; Path=/; Max-Age=0; SameSite=Strict${secureFlag}`
-  );
+  for (const header of buildCsrfClearCookieHeaders()) {
+    res.headers.append('Set-Cookie', header);
+  }
   res.headers.append(
     'Set-Cookie',
     `merchant_onboarded=; Path=/; Max-Age=0; SameSite=Lax${secureFlag}`

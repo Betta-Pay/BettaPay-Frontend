@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useId } from 'react';
+import { useState, useId, useRef } from 'react';
 import Link from 'next/link';
 import { Loader2, MailCheck, ArrowLeft } from 'lucide-react';
 
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAppTranslation } from '@/lib/i18n/useAppTranslation';
+import { ROUTES } from '@/lib/navigation/routes';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -29,6 +30,7 @@ export default function ForgotPasswordPage() {
   const [submitError, setSubmitError] = useState<SubmitError>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const emailInputRef = useRef<HTMLInputElement>(null);
   const emailId = useId();
   const errorId = useId();
 
@@ -43,6 +45,7 @@ export default function ForgotPasswordPage() {
 
     if (!isEmailValid(email)) {
       setSubmitError('invalidEmail');
+      emailInputRef.current?.focus();
       return;
     }
 
@@ -99,7 +102,7 @@ export default function ForgotPasswordPage() {
 
           {/* Back link */}
           <Link
-            href="/auth/login"
+            href={ROUTES.LOGIN}
             className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors mt-2"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
@@ -132,7 +135,9 @@ export default function ForgotPasswordPage() {
               {t('forgotPassword.emailLabel')}
             </Label>
             <Input
+              ref={emailInputRef}
               id={emailId}
+              name="email"
               type="email"
               autoComplete="email"
               inputMode="email"
@@ -182,7 +187,7 @@ export default function ForgotPasswordPage() {
       {/* Back to login */}
       <div className="mt-6 text-center">
         <Link
-          href="/auth/login"
+          href={ROUTES.LOGIN}
           className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />

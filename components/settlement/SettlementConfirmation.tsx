@@ -82,6 +82,7 @@ export const SettlementConfirmation = ({
 }: SettlementConfirmationProps) => {
   const [state, setState] = useState<SettlementState>("summary");
   const [confirmed, setConfirmed] = useState(false);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [processingStep, setProcessingStep] = useState(0);
   const [showFeeBreakdown, setShowFeeBreakdown] = useState(false);
 
@@ -423,7 +424,7 @@ export const SettlementConfirmation = ({
                   {feeSnapshot.capApplied && (
                     <div className="flex justify-between items-center text-primary">
                       <span>Fee Cap Applied</span>
-                      <span>Max <CurrencyDisplay amount={feeSnapshot.capAmountUsdc ?? 0} /></span>
+                      <span>Max <CurrencyDisplay amount={feeSnapshot.capAmountUsdc} /></span>
                     </div>
                   )}
 

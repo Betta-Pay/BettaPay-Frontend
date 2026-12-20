@@ -59,6 +59,12 @@ jest.mock("lucide-react", () => {
     RefreshCcw: icon("RefreshCcw"),
     ShieldAlert: icon("ShieldAlert"),
     Settings: icon("Settings"),
+    ScrollText: icon("ScrollText"),
+    PackageCheck: icon("PackageCheck"),
+    Fingerprint: icon("Fingerprint"),
+    Webhook: icon("Webhook"),
+    Coins: icon("Coins"),
+    BellRing: icon("BellRing"),
     ShieldCheck: icon("ShieldCheck"),
     ChevronLeft: icon("ChevronLeft"),
     ChevronRight: icon("ChevronRight"),
@@ -83,7 +89,7 @@ jest.mock("@/lib/utils", () => ({
 // Component imports (after mocks)
 // ---------------------------------------------------------------------------
 
-import { AdminSidebar } from "@/components/layout/AdminSidebar";
+import { AdminSidebar, isNavItemActive } from "@/components/layout/AdminSidebar";
 import { MerchantSidebar } from "@/components/layout/MerchantSidebar";
 
 // ---------------------------------------------------------------------------
@@ -111,6 +117,12 @@ const ADMIN_NAV = [
   { label: "Anchors", href: "/anchors" },
   { label: "FX Management", href: "/fx-management" },
   { label: "Compliance", href: "/compliance" },
+  { label: "Audit Log", href: "/audit" },
+  { label: "Batches", href: "/batches" },
+  { label: "IP Scores", href: "/security/ip-scores" },
+  { label: "Webhooks", href: "/webhooks" },
+  { label: "Assets", href: "/assets" },
+  { label: "Alerts", href: "/alerts" },
   { label: "Settings", href: "/admin/settings" },
 ] as const;
 
@@ -141,7 +153,7 @@ describe("AdminSidebar — rendering", () => {
     });
   });
 
-  it("renders the correct number of nav items (7)", () => {
+  it("renders the correct number of nav items (13)", () => {
     renderAdmin();
     // The logo link is also a <Link>, so we scope to the <nav> element
     const nav = screen.getByRole("navigation", { name: /admin menu/i });
@@ -296,6 +308,23 @@ describe("AdminSidebar — active route highlighting", () => {
     renderAdmin("/admin/transactions");
     expect(getNavLink("/merchants")).not.toHaveAttribute("aria-current");
   });
+
+  it("highlights active nav item with locale prefix (issue #1131)", () => {
+    const { unmount } = renderAdmin("/en/overview");
+    expect(getNavLink("/overview")).toHaveAttribute("aria-current", "page");
+    unmount();
+
+    renderAdmin("/fr/merchants");
+    expect(getNavLink("/merchants")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("isNavItemActive strips locale prefixes correctly", () => {
+    expect(isNavItemActive("/en/overview", "/overview")).toBe(true);
+    expect(isNavItemActive("/fr/merchants/123", "/merchants")).toBe(true);
+    expect(isNavItemActive("/pt/admin/transactions", "/admin/transactions")).toBe(true);
+    expect(isNavItemActive("/sw/alerts", "/alerts")).toBe(true);
+    expect(isNavItemActive("/fr/payments", "/merchants")).toBe(false);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -338,7 +367,7 @@ describe("MerchantSidebar — not affected by admin changes", () => {
       a.getAttribute("href") === "/dashboard"
     );
     expect(dashboardLink).toBeDefined();
-    expect(dashboardLink!.className).toMatch(/amber/); // active amber styling
+    expect(dashboardLink!.className).toMatch(/text-primary/); // active primary styling
   });
 
   it('still shows "BettaPay" branding (not admin branding)', () => {
@@ -350,5 +379,20 @@ describe("MerchantSidebar — not affected by admin changes", () => {
   it('shows "Merchant Corp" in the footer', () => {
     renderMerchant();
     expect(screen.getByText(/merchant corp/i)).toBeInTheDocument();
+  });
+
+  it("marks /dashboard active when pathname has locale prefix e.g. /en/dashboard (issue #1131)", () => {
+    renderMerchant("/en/dashboard");
+    const nav = screen.getByRole("navigation");
+    const dashboardLink = Array.from(nav.querySelectorAll("a")).find((a) =>
+      a.getAttribute("href") === "/dashboard"
+    );
+    expect(dashboardLink).toBeDefined();
+    expect(dashboardLink!.className).toMatch(/text-primary/);
+  });
+
+  it("does not show 'Verified' when not logged in (issue #1131)", () => {
+    renderMerchant();
+    expect(screen.queryByText(/^Verified$/i)).not.toBeInTheDocument();
   });
 });

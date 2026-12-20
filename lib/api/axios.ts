@@ -1,13 +1,20 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { useAuthStore } from '../store/authStore';
-import { useRateLimitStore, isRequestRateLimited } from '../store/rateLimitStore';
-import { getCsrfTokenFromCookie, CSRF_HEADER_NAME } from '../utils/csrf';
+import {
+  useRateLimitStore,
+  isRequestRateLimited,
+  parseRetryAfterSeconds,
+} from '../store/rateLimitStore';
+import { useOfflineStore } from '../store/offlineStore';
+import { getCsrfTokenFromCookie, csrfHeader, CSRF_HEADER_NAME } from '../utils/csrf';
 import { toast } from 'sonner';
 import { announce } from '@/lib/utils/announce';
 import { parseApiError, isTimeoutError, ApiError } from '../utils/apiError';
 import { getAppRouter } from '../navigation/appRouter';
+import { ROUTES } from '../navigation/routes';
 import { isJwtExpiredOrInvalid } from '../utils/jwt';
 import { captureException } from '../errorReporting';
+import { extractLocaleFromPathname } from '../i18n/locales';
 
 // Deduplication: avoid showing multiple toasts for simultaneous errors
 const recentErrors = new Map<string, number>();
@@ -21,6 +28,14 @@ let pendingErrorBatch: {
 function showErrorToast(message: string) {
   toast.error(message, { duration: 5000 });
   announce(message);
+}
+
+function clearPendingErrorBatch() {
+  const timer = pendingErrorBatch?.timer;
+  if (timer !== null && timer !== undefined) {
+    clearTimeout(timer);
+  }
+  pendingErrorBatch = null;
 }
 
 function notifyError(message: string, key?: string) {
@@ -104,18 +119,22 @@ export function resolveApiBaseUrl(): string {
     baseUrlOverride ?? readRuntimeBaseUrl() ?? process.env.NEXT_PUBLIC_API_URL;
 
   if (configured && configured.trim()) {
-    return normalizeBaseUrl(configured);
+    const normalized = normalizeBaseUrl(configured);
+    if (normalized.length > 0) {
+      return normalized;
+    }
   }
 
-  if (!hasWarnedAboutBaseUrl && typeof window !== 'undefined') {
+  if (!hasWarnedAboutBaseUrl && process.env.NODE_ENV === 'development' && typeof window !== 'undefined') {
     hasWarnedAboutBaseUrl = true;
     console.warn(
-      '[API Client] NEXT_PUBLIC_API_URL is not set. Defaulting to http://localhost:3001. ' +
-      'This will cause API calls to fail in production. Please set NEXT_PUBLIC_API_URL environment variable.'
+      '[API Client] NEXT_PUBLIC_API_URL is not set. Falling back to http://localhost:3001. ' +
+      'This usually indicates a mock/offline development setup and will fail against the live backend. ' +
+      'Set NEXT_PUBLIC_API_URL to the running API before deployment.'
     );
   }
 
-  return DEFAULT_API_BASE_URL;
+  return normalizeBaseUrl(DEFAULT_API_BASE_URL);
 }
 
 /**
@@ -125,7 +144,12 @@ export function resolveApiBaseUrl(): string {
  * Pass `null` (or use `resetApiBaseUrl`) to fall back to the configured value.
  */
 export function setApiBaseUrl(url: string | null): void {
-  baseUrlOverride = url && url.trim() ? normalizeBaseUrl(url) : null;
+  if (!url || !url.trim()) {
+    baseUrlOverride = null;
+    return;
+  }
+  const normalized = normalizeBaseUrl(url);
+  baseUrlOverride = normalized.length > 0 ? normalized : null;
 }
 
 /** Clear an override set by `setApiBaseUrl`. */
@@ -197,6 +221,16 @@ function isSessionExpiredError(error: unknown): boolean {
 }
 
 apiClient.interceptors.request.use((config) => {
+  // Reject requests immediately if offline or API is unreachable
+  const { isOnline, isApiReachable } = useOfflineStore.getState();
+  if (!isOnline || !isApiReachable) {
+    throw new ApiError(
+      "You're offline. Please check your connection.",
+      'network_error',
+      0
+    );
+  }
+
   // Reject a request whose session token has already expired instead of
   // spending a round trip to be told 401. The token is only ever inspected
   // here for expiry — never for identity or role, which the server owns.
@@ -249,31 +283,64 @@ apiClient.interceptors.request.use((config) => {
 
 // Token refresh state
 let isRefreshing = false;
-// Auth is cookie-based (the refresh endpoint sets a fresh HttpOnly cookie and
-// returns no token), so queued requests only need to know whether the refresh
-// succeeded — there is no token to thread through. Each queued entry re-issues
-// its original request on resolve, so the real response flows back to callers.
+// Set once we've bounced the user to /auth/login after an unrecoverable
+// refresh failure, so N queued 401s don't each fire their own redirect +
+// "session expired" toast (issue #487: "redirect once, without toast spam").
+let hasRedirectedForExpiry = false;
+useAuthStore.subscribe((state, previousState) => {
+  if (state.token && state.token !== previousState.token) {
+    hasRedirectedForExpiry = false;
+  }
+  if (previousState.isAuthenticated && !state.isAuthenticated) {
+    clearPendingErrorBatch();
+  }
+});
+// Auth is primarily cookie-based (the refresh endpoint sets a fresh HttpOnly
+// `auth_token` cookie), but it *also* returns the new access token so the
+// in-memory auth store can be updated atomically with the queued-retry path —
+// otherwise the request interceptor's local JWT-expiry pre-check keeps
+// rejecting subsequent requests against the stale token (issue #487).
 let failedQueue: Array<{
   resolve: () => void;
   reject: (error: unknown) => void;
 }> = [];
 
 function processQueue(error: unknown) {
-  failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else {
-      prom.resolve();
+  const queue = failedQueue;
+  failedQueue = [];
+  queue.forEach((prom) => {
+    try {
+      if (error) {
+        prom.reject(error);
+      } else {
+        prom.resolve();
+      }
+    } catch {
+      // Prevent callback exceptions from interrupting queue draining
     }
   });
-  failedQueue = [];
 }
 
 function redirectToLogin() {
+  const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
+  const localePath = extractLocaleFromPathname(pathname);
+  const normalizedPathname = localePath?.stripped ?? pathname;
+  const loginPath = localePath ? `/${localePath.locale}${ROUTES.LOGIN}` : ROUTES.LOGIN;
+
   // Don't redirect if already on an auth page — prevents infinite redirect loops
-  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/auth')) {
+  if (
+    typeof window !== 'undefined' &&
+    (normalizedPathname === ROUTES.AUTH_PREFIX ||
+      normalizedPathname.startsWith(`${ROUTES.AUTH_PREFIX}/`))
+  ) {
     return;
   }
+  // Bounce once. A burst of queued 401s all reach here; without this each one
+  // triggers a redirect + toast (issue #487).
+  if (hasRedirectedForExpiry) {
+    return;
+  }
+  hasRedirectedForExpiry = true;
   useAuthStore.getState().logout();
 
   // Prefer a client-side navigation via the App Router so React state, context
@@ -283,16 +350,16 @@ function redirectToLogin() {
   // only when the router isn't available (SSR or before the provider mounts).
   const router = getAppRouter();
   if (router) {
-    router.push('/auth/login');
+    router.push(loginPath);
   } else if (typeof window !== 'undefined') {
-    window.location.href = '/auth/login';
+    window.location.href = loginPath;
   }
 }
 
 // Send server errors and network failures to the reporting backend. Only the
 // method, path and status travel with the report — never request bodies,
 // headers, or query strings, which routinely carry PII.
-function reportApiFailure(error: AxiosError, kind: string) {
+export function reportApiFailure(error: AxiosError, kind: string) {
   const method = (error.config?.method || 'get').toUpperCase();
   const path = (error.config?.url || 'unknown').split('?')[0];
   const status = error.response?.status ?? 0;
@@ -304,8 +371,13 @@ function reportApiFailure(error: AxiosError, kind: string) {
 }
 
 apiClient.interceptors.response.use(
-  (response) => response,
-  async (error: AxiosError) => {
+  (response) => {
+    if (response.status >= 200 && response.status < 300) {
+      useOfflineStore.getState().setIsApiReachable(true);
+    }
+    return response;
+  },
+  async (error: AxiosError): Promise<never> => {
     // Requests refused by the shared rate-limit window never reached the
     // network. They still travel through this handler (a rejected request
     // interceptor shares the promise chain), so return early rather than
@@ -332,34 +404,61 @@ apiClient.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        await refreshClient.post('/api/auth/refresh');
+        const refreshRes = await refreshClient.post('/api/auth/refresh', null, {
+          headers: { ...csrfHeader() },
+        });
+        // The route returns the new access token on a real rotation. Push it
+        // into the in-memory store so the request interceptor's JWT pre-check
+        // stops rejecting follow-up requests against the old token (#487).
+        const body = (refreshRes?.data ?? {}) as { refreshed?: boolean; token?: unknown };
+        if (body.refreshed && typeof body.token === 'string' && body.token.length > 0) {
+          useAuthStore.getState().setToken(body.token);
+        }
+        hasRedirectedForExpiry = false;
         processQueue(null);
-        return apiClient(originalRequest);
       } catch (refreshError) {
         processQueue(refreshError);
         redirectToLogin();
         return Promise.reject(parseApiError(refreshError));
       } finally {
         isRefreshing = false;
+        if (failedQueue.length > 0) {
+          processQueue(new Error('Token refresh aborted'));
+        }
       }
+
+      return apiClient(originalRequest);
     }
 
     // Handle 429 rate limiting
     if (error.response?.status === 429) {
       const retryAfter = error.response?.headers?.['retry-after'];
-      const seconds = parseInt(String(retryAfter), 10) || 30;
+      const seconds = retryAfter == null ? 30 : parseRetryAfterSeconds(retryAfter);
       const endpoint = originalRequest?.url || error.config?.url || 'unknown';
       const rawLimit = error.response?.headers?.['x-ratelimit-limit'] || error.response?.headers?.['X-RateLimit-Limit'];
       const limit = rawLimit ? parseInt(String(rawLimit), 10) : undefined;
-      useRateLimitStore.getState().setRateLimited(seconds, endpoint, limit);
-      notifyError(`Too many attempts. Please try again in ${seconds} seconds.`, `429_${endpoint}`);
+      if (seconds !== null) {
+        useRateLimitStore.getState().setRateLimited(seconds, endpoint, limit);
+        notifyError(
+          `Too many attempts. Please try again in ${Math.ceil(seconds)} seconds.`,
+          `429_${endpoint}`,
+        );
+      } else {
+        notifyError('Too many attempts. Please try again shortly.', `429_${endpoint}`);
+      }
     } else if (isTimeoutError(error)) {
       // Axios aborts timed-out requests and surfaces an ECONNABORTED error.
       // Avoid the generic network message so the user knows the request was
       // given ample time and can retry.
       notifyError('The request timed out. Please try again.', `timeout_${originalRequest?.url || 'unknown'}`);
     } else if (!error.response) {
-      notifyError('Network error. Please check your connection.', 'network_error');
+      const { isOnline } = useOfflineStore.getState();
+      if (isOnline) {
+        useOfflineStore.getState().setIsApiReachable(false);
+      } else {
+        useOfflineStore.getState().setIsOnline(false);
+      }
+      notifyError("You're offline. Please check your connection.", 'network_error');
       reportApiFailure(error, 'network');
     } else if (error.response?.status >= 500) {
       const endpoint = originalRequest?.url || error.config?.url || 'unknown';
