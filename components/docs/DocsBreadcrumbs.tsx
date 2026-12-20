@@ -1,5 +1,6 @@
 "use client";
 
+import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { findNavGroup, findNavItem } from '@/lib/docs/navigation';
@@ -21,21 +22,27 @@ export function DocsBreadcrumbs({ activeSection, className }: DocsBreadcrumbsPro
   return (
     <nav
       aria-label="Breadcrumb"
-      className={cn('flex items-center gap-1.5 text-xs text-muted-foreground', className)}
+      className={cn('flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground', className)}
     >
-      <a href="#overview" className="transition-colors hover:text-foreground">
+      <Link
+        href="/docs"
+        className="shrink-0 whitespace-nowrap transition-colors hover:text-foreground"
+      >
         Docs
-      </a>
+      </Link>
       {group && (
         <>
           <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
-          <span>{group.title}</span>
+          <span className="min-w-0 truncate">{group.title}</span>
         </>
       )}
       {item && (
         <>
           <ChevronRight className="h-3 w-3 shrink-0" aria-hidden="true" />
-          <span className="font-medium text-foreground" aria-current="page">
+          <span
+            className="min-w-0 truncate font-medium text-foreground"
+            aria-current="page"
+          >
             {item.title}
           </span>
         </>

@@ -36,25 +36,41 @@ export function DocsTOC({ activeSection }: DocsTOCProps) {
 
   // Re-scan headings and assign unique IDs whenever the active section changes
   useEffect(() => {
-    // 1. Generate unique, stable IDs for all headings on the page first
+    // 1. Generate unique, stable IDs for all headings on the page first,
+    // remembering each heading's original id so deep links keep working after
+    // the generated ids replace them.
     const allHeadings = Array.from(
       document.querySelectorAll<HTMLElement>('#main-content h2[id], #main-content h3[id]'),
     );
     allHeadings.forEach((node, index) => {
       const text = node.textContent?.trim() ?? '';
-      const slug = slugify(text);
+      const slug = slugify(text) || 'heading';
+      if (node.id && !node.dataset.originalId) {
+        node.dataset.originalId = node.id;
+      }
       node.id = `${slug}-${index}`;
     });
 
-    // 2. Handle deep link navigation on initial load after IDs are assigned
+    // 2. Handle deep link navigation on initial load after IDs are assigned.
+    // Resolve the hash against both the new ids and any original id captured
+    // above, so pre-existing anchors keep resolving.
     if (!initialScrollDone.current) {
-      const hash = window.location.hash;
-      if (hash) {
-        const targetId = hash.substring(1);
-        const targetElement = document.getElementById(targetId);
+      const rawHash = window.location.hash.replace(/^#/, '');
+      if (rawHash) {
+        let targetId = rawHash;
+        try {
+          targetId = decodeURIComponent(rawHash);
+        } catch {
+          // Malformed percent-encoding — fall back to the raw hash.
+        }
+        const targetElement =
+          document.getElementById(targetId) ??
+          allHeadings.find(
+            (node) => node.dataset.originalId === targetId,
+          );
         if (targetElement) {
           initialScrollDone.current = true;
-          setTimeout(() => {
+          window.setTimeout(() => {
             targetElement.scrollIntoView({ behavior: 'smooth' });
           }, 100);
         }
@@ -75,14 +91,20 @@ export function DocsTOC({ activeSection }: DocsTOCProps) {
     setHeadings(
       nodes.map((node) => ({
         id: node.id,
-        text: node.textContent ?? '',
+        text: node.textContent?.trim() ?? '',
         level: node.tagName === 'H2' ? 2 : 3,
       })),
     );
   }, [activeSection]);
 
   const headingIds = useMemo(() => headings.map((h) => h.id), [headings]);
-  const activeHeading = useScrollSpy(headingIds, { rootMargin: '0px 0px -75% 0px' });
+  // Fixed-pixel top inset clears the 64px sticky header while keeping the
+  // 96px `scroll-mt-24` anchor landing inside the band; the bottom margin is
+  // a percentage so the band never inverts or drops the clicked heading on
+  // shorter viewports.
+  const activeHeading = useScrollSpy(headingIds, {
+    rootMargin: '-80px 0px -50% 0px',
+  });
 
   // Always reserve the column so the content width doesn't jump between sections.
   if (headings.length === 0) {
@@ -93,7 +115,7 @@ export function DocsTOC({ activeSection }: DocsTOCProps) {
     <aside className="hidden w-56 shrink-0 xl:block">
       <nav
         aria-labelledby="docs-toc-heading"
-        className="sticky top-16 max-h-[calc(100vh-4rem)] overflow-y-auto px-4 py-8"
+        className="sticky top-16 max-h-[calc(100vh-4rem)] overflow-y-auto overscroll-contain px-4 py-8 supports-[height:100dvh]:max-h-[calc(100dvh-4rem)]"
       >
         <p
           id="docs-toc-heading"
@@ -108,6 +130,7 @@ export function DocsTOC({ activeSection }: DocsTOCProps) {
               <li key={heading.id}>
                 <a
                   href={`#${heading.id}`}
+                  aria-current={active ? 'location' : undefined}
                   className={cn(
                     '-ml-px block border-l-2 py-1 pl-3 text-sm transition-colors',
                     heading.level === 3 && 'pl-6',
