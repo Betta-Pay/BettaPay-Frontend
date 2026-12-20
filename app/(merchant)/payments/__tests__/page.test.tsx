@@ -31,12 +31,32 @@ jest.mock("@/components/payments/QRCode", () => ({
     open ? <div data-testid="qr-modal">{value}</div> : null,
 }));
 
+const DialogCtx = React.createContext<{ open: boolean; onOpenChange?: (open: boolean) => void }>({
+  open: false,
+});
+
 jest.mock("@/components/ui/dialog", () => ({
-  Dialog: ({ open, children }: { open?: boolean; children: React.ReactNode }) => (
-    <>{open ? <div role="dialog">{children}</div> : null}</>
+  Dialog: ({
+    open = false,
+    onOpenChange,
+    children,
+  }: {
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+    children: React.ReactNode;
+  }) => (
+    <DialogCtx.Provider value={{ open, onOpenChange }}>{children}</DialogCtx.Provider>
   ),
-  DialogTrigger: ({ render }: { render: React.ReactNode }) => <>{render}</>,
-  DialogContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DialogTrigger: ({ render }: { render: React.ReactElement }) => {
+    const { onOpenChange } = React.useContext(DialogCtx);
+    return React.cloneElement(render, {
+      onClick: () => onOpenChange?.(true),
+    });
+  },
+  DialogContent: ({ children }: { children: React.ReactNode }) => {
+    const { open } = React.useContext(DialogCtx);
+    return open ? <div role="dialog">{children}</div> : null;
+  },
   DialogHeader: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   DialogTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
   DialogDescription: ({ children }: { children: React.ReactNode }) => <p>{children}</p>,
@@ -134,5 +154,84 @@ describe("PaymentsPage list toolbar, filter pills, and card grid", () => {
     mockUsePayments.mockReturnValue(withLinks([]));
     render(<PaymentsPage />);
     expect(screen.getByText(/no payment links yet/i)).toBeInTheDocument();
+  });
+});
+
+describe("PaymentsPage Create, Edit, and Delete dialogs", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockPost.mockResolvedValue({ data: { id: "pl_new" } });
+  });
+
+  it("updates the Create dialog live preview and validates inline errors", async () => {
+    const user = userEvent.setup();
+    mockUsePayments.mockReturnValue(withLinks([makeLink(1)]));
+    render(<PaymentsPage />);
+
+    await user.click(screen.getByRole("button", { name: /new payment link/i }));
+    const dialog = screen.getByRole("dialog");
+
+    // Empty label & invalid redirect URL trigger inline alerts
+    await user.type(within(dialog).getByLabelText(/redirect url/i), "not-a-url");
+    await user.click(within(dialog).getByRole("button", { name: /create link/i }));
+    expect(within(dialog).getByText(/label is required/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/enter a valid http:\/\/ or https:\/\/ url/i)).toBeInTheDocument();
+    expect(mockPost).not.toHaveBeenCalled();
+
+    // Filling valid fields updates the live preview
+    await user.type(within(dialog).getByLabelText(/title \/ label/i), "Design Sprint");
+    await user.type(within(dialog).getByLabelText(/amount \(optional\)/i), "250");
+    await user.clear(within(dialog).getByLabelText(/redirect url/i));
+    await user.type(within(dialog).getByLabelText(/redirect url/i), "https://store.example/thanks");
+
+    const preview = within(dialog).getByTestId("create-link-preview");
+    expect(within(preview).getByText("Design Sprint")).toBeInTheDocument();
+    expect(within(preview).getByText("250 USDC")).toBeInTheDocument();
+    expect(within(preview).getByText("https://store.example/thanks")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: /create link/i }));
+    expect(mockPost).toHaveBeenCalledWith(
+      "/api/payment-links",
+      expect.objectContaining({
+        label: "Design Sprint",
+        amount: 250,
+        currency: "USDC",
+        redirectUrl: "https://store.example/thanks",
+      }),
+    );
+  });
+
+  it("renders a live preview in the Edit dialog and saves changes", async () => {
+    const user = userEvent.setup();
+    mockUsePayments.mockReturnValue(withLinks([makeLink(1, { source: "Retainer", amountUsdc: 120 })]));
+    render(<PaymentsPage />);
+
+    await user.click(screen.getByRole("button", { name: /edit link/i }));
+    const dialog = screen.getByRole("dialog");
+    const preview = within(dialog).getByTestId("edit-link-preview");
+    expect(within(preview).getByText("Retainer")).toBeInTheDocument();
+
+    const titleInput = within(dialog).getByLabelText(/title \/ label/i);
+    await user.clear(titleInput);
+    await user.type(titleInput, "Retainer Q2");
+    expect(within(preview).getByText("Retainer Q2")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: /save changes/i }));
+    expect(mockNotify.success).toHaveBeenCalledWith("Payment link updated successfully");
+  });
+
+  it("shows a destructive summary in the Delete dialog and confirms deletion", async () => {
+    const user = userEvent.setup();
+    mockUsePayments.mockReturnValue(withLinks([makeLink(1, { source: "Old Link", amountUsdc: 45 })]));
+    render(<PaymentsPage />);
+
+    await user.click(screen.getByRole("button", { name: /delete link/i }));
+    const dialog = screen.getByRole("dialog");
+    const summary = within(dialog).getByTestId("delete-link-summary");
+    expect(within(summary).getByText("Old Link")).toBeInTheDocument();
+    expect(within(summary).getByText("45 USDC")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: /^delete$/i }));
+    expect(mockNotify.info).toHaveBeenCalledWith("Payment link deleted");
   });
 });
