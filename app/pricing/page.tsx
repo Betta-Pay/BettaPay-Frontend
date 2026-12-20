@@ -30,8 +30,8 @@ export default function PricingPage() {
         {/* Hero */}
         <section className="pt-16 pb-12 lg:pt-24 lg:pb-16">
           <div className="container mx-auto px-6 text-center">
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 border border-primary/30 text-sm text-primary font-medium mb-8">
-              <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+            <div className="mb-8 inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-4 py-1.5 text-sm font-medium text-foreground shadow-sm">
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-primary ring-2 ring-primary/25" />
               No hidden fees. Pay only when you get paid.
             </div>
             <h1 className="text-4xl lg:text-6xl font-bold tracking-tighter max-w-3xl mx-auto leading-tight">
@@ -47,7 +47,7 @@ export default function PricingPage() {
         {/* Tier cards */}
         <section aria-label="Pricing plans" className="pb-20">
           <div className="container mx-auto px-6">
-            <div className="grid md:grid-cols-3 gap-6 max-w-5xl mx-auto items-stretch">
+            <div className="mx-auto grid max-w-5xl grid-cols-1 gap-8 md:grid-cols-3 md:items-stretch md:gap-6">
               {PRICING_TIERS.map((tier) => (
                 <TierCard key={tier.id} {...tier} />
               ))}
