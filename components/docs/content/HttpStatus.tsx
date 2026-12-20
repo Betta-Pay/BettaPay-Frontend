@@ -1,5 +1,16 @@
 import { httpStatuses } from '@/lib/docs/errors';
-import { SectionShell, SubSection, P, Code, Ul } from './primitives';
+import {
+  SectionShell,
+  SubSection,
+  P,
+  Code,
+  Ul,
+  Table,
+  TableHeadRow,
+  TableHeaderCell,
+  TableRow,
+  TableCell,
+} from './primitives';
 import { Snippet } from './Snippet';
 
 const rateLimitHeaders = `HTTP/1.1 429 Too Many Requests
@@ -21,30 +32,32 @@ export function HttpStatus() {
       id="http-status"
       lead="How the gateway maps outcomes onto HTTP status codes, plus the rate limits and timeouts that govern every route."
     >
-      <div className="overflow-x-auto rounded-xl border border-border">
-        <table className="w-full min-w-[520px] border-collapse text-left">
-          <thead>
-            <tr className="bg-muted/40">
-              <th className="py-2.5 pl-4 pr-4 text-xs font-semibold text-muted-foreground">Status</th>
-              <th className="py-2.5 pr-4 text-xs font-semibold text-muted-foreground">Name</th>
-              <th className="py-2.5 pr-4 text-xs font-semibold text-muted-foreground">Meaning</th>
-            </tr>
-          </thead>
-          <tbody>
-            {httpStatuses.map((entry) => (
-              <tr key={entry.status} className="border-t border-border align-top">
-                <td className="py-2.5 pl-4 pr-4">
-                  <span className={`inline-flex rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold ${tone(entry.status)}`}>
-                    {entry.status}
-                  </span>
-                </td>
-                <td className="py-2.5 pr-4 text-xs font-medium text-foreground">{entry.name}</td>
-                <td className="py-2.5 pr-4 text-xs leading-relaxed text-muted-foreground">{entry.meaning}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table minWidth="md">
+        <thead>
+          <TableHeadRow>
+            <TableHeaderCell>Status</TableHeaderCell>
+            <TableHeaderCell>Name</TableHeaderCell>
+            <TableHeaderCell>Meaning</TableHeaderCell>
+          </TableHeadRow>
+        </thead>
+        <tbody>
+          {httpStatuses.map((entry) => (
+            <TableRow key={entry.status}>
+              <TableCell>
+                <span
+                  className={`inline-flex rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold ${tone(entry.status)}`}
+                >
+                  {entry.status}
+                </span>
+              </TableCell>
+              <TableCell className="text-xs font-medium text-foreground">{entry.name}</TableCell>
+              <TableCell className="text-xs leading-relaxed text-muted-foreground">
+                {entry.meaning}
+              </TableCell>
+            </TableRow>
+          ))}
+        </tbody>
+      </Table>
 
       <SubSection id="rate-limits" title="Rate limits">
         <P>Limits are applied per IP, per route class:</P>

@@ -39,7 +39,7 @@ export function Payments() {
         </Callout>
       </SubSection>
 
-      <div className="mt-10 space-y-8">
+      <div className="space-y-8">
         {paymentEndpoints.map((endpoint) => (
           <EndpointBlock key={endpoint.id} endpoint={endpoint} />
         ))}
