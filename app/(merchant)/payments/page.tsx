@@ -4,13 +4,13 @@ import { useState, memo, useMemo, useEffect } from 'react';
 import { useForm, type Resolver } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { editPaymentLinkSchema, type EditPaymentLinkFormValues } from '@/lib/utils/validation';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, Button, Input, Label } from '@/components/ui';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, Badge, Button, Input, Label } from '@/components/ui';
 import { CopyAddress, EmptyState, ErrorDisplay, ExportMenu } from '@/components/shared';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { QRCodeModal } from '@/components/payments/QRCode';
 import { CurrencySelector } from '@/components/payments/CurrencySelector';
 import { CardGridSkeleton } from '@/components/skeletons/CardGridSkeleton';
-import { Plus, QrCode, Link2, Search, Edit3, Trash2 } from 'lucide-react';
+import { Plus, QrCode, Link2, Search, Edit3, Trash2, X } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -27,8 +27,19 @@ import { API_URL } from '@/lib/config';
 import { usePayments, type ApiPayment } from '@/lib/api/hooks';
 import { apiClient } from '@/lib/api/axios';
 import Link from 'next/link';
+import { cn } from '@/lib/utils';
 
 type PaymentLink = ApiPayment;
+
+type StatusFilter = 'all' | 'active' | 'deactivated';
+
+const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'active', label: 'Active' },
+  { value: 'deactivated', label: 'Deactivated' },
+];
+
+const isDeactivated = (link: PaymentLink) => link.status === 'deactivated';
 
 interface PaymentLinkCardProps {
   link: PaymentLink;
@@ -40,21 +51,38 @@ interface PaymentLinkCardProps {
 const PaymentLinkCard = memo(function PaymentLinkCard({ link, onEdit, onDelete, onShowQr }: PaymentLinkCardProps) {
   const baseUrl = API_URL;
   const fullUrl = `${baseUrl}/pay/${link.id}`;
+  const deactivated = isDeactivated(link);
+  const createdAt = new Date(link.createdAt);
 
   return (
-    <Card className="bg-card border-border/50 shadow-sm hover:border-primary/50 transition-colors group">
-      <CardHeader className="flex flex-row items-start justify-between pb-2">
-        <div>
-          <Link href={`/payments/${link.id}`} className="hover:underline">
-            <CardTitle className="text-base font-semibold text-foreground line-clamp-1">{link.source ?? 'Payment Link'}</CardTitle>
-          </Link>
-          <CardDescription className="mt-1 flex items-center gap-2">
-            <span>{link.amountUsdc ? `${link.amountUsdc} USDC` : 'Open amount'}</span>
-            <span>·</span>
-            <span>Created {new Date(link.createdAt).toLocaleDateString()}</span>
+    <Card
+      data-testid="payment-link-card"
+      className="group flex h-full flex-col bg-card border-border/60 shadow-sm transition-[border-color,box-shadow] duration-150 hover:border-primary/40 hover:shadow-md focus-within:border-primary/50 motion-reduce:transition-none"
+    >
+      <CardHeader className="flex flex-row items-start justify-between gap-3 pb-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/payments/${link.id}`}
+              className="min-w-0 rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <CardTitle className="text-base font-semibold text-foreground line-clamp-1">{link.source ?? 'Payment Link'}</CardTitle>
+            </Link>
+            <Badge variant={deactivated ? 'neutral' : 'success'} className="shrink-0">
+              {deactivated ? 'Deactivated' : 'Active'}
+            </Badge>
+          </div>
+          <CardDescription className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="font-medium tabular-nums text-foreground/90">
+              {link.amountUsdc ? `${link.amountUsdc} USDC` : 'Open amount'}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              Created {Number.isNaN(createdAt.getTime()) ? '—' : createdAt.toLocaleDateString()}
+            </span>
           </CardDescription>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           <Button
             variant="ghost"
             size="icon"
@@ -75,14 +103,17 @@ const PaymentLinkCard = memo(function PaymentLinkCard({ link, onEdit, onDelete, 
           </Button>
         </div>
       </CardHeader>
-      <CardContent>
-        <div className="flex flex-col gap-2 mt-4 sm:flex-row sm:items-center">
-          <div className="flex-1 overflow-hidden min-w-0">
-            <div className="text-xs text-muted-foreground truncate max-w-[180px] sm:max-w-full bg-muted/50 p-2 rounded border border-border/50 font-mono">
+      <CardContent className="mt-auto">
+        <div className="mt-4 flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <div
+              className="truncate rounded-lg border border-border/60 bg-muted/50 px-2.5 py-2 font-mono text-xs text-muted-foreground"
+              title={fullUrl}
+            >
               {fullUrl}
             </div>
           </div>
-          <div className="flex items-center gap-2 flex-shrink-0">
+          <div className="flex flex-shrink-0 items-center gap-2">
             <CopyAddress address={fullUrl} showIconOnly truncate={false} />
             <Button
               variant="outline"
@@ -106,7 +137,7 @@ export default function PaymentsPage() {
 
   // Filter & Search states
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [assetFilter, setAssetFilter] = useState('all');
 
   // Pagination states
@@ -133,28 +164,58 @@ export default function PaymentsPage() {
   const [referenceValue, setReferenceValue] = useState('');
   const [labelError, setLabelError] = useState('');
 
-  // Filtered links logic
-  const filteredLinks = useMemo(() => {
+  // Search + asset narrowing is applied first so the status pill counts
+  // reflect what each pill would actually show.
+  const searchedLinks = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
     return links.filter((link) => {
       const matchesSearch =
-        (link.source ?? '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (link.id ?? '').toLowerCase().includes(searchTerm.toLowerCase());
-
-      const matchesStatus =
-        statusFilter === 'all' ||
-        (statusFilter === 'active' && link.status !== 'deactivated') ||
-        (statusFilter === 'deactivated' && link.status === 'deactivated');
+        !query ||
+        (link.source ?? '').toLowerCase().includes(query) ||
+        (link.id ?? '').toLowerCase().includes(query);
 
       const matchesAsset =
         assetFilter === 'all' ||
         (assetFilter === 'USDC' && link.amountUsdc > 0) ||
         (assetFilter === 'XLM' && !link.amountUsdc);
 
-      return matchesSearch && matchesStatus && matchesAsset;
+      return matchesSearch && matchesAsset;
     });
-  }, [links, searchTerm, statusFilter, assetFilter]);
+  }, [links, searchTerm, assetFilter]);
 
-  const hasActiveFilters = searchTerm !== '' || statusFilter !== 'all' || assetFilter !== 'all';
+  const statusCounts = useMemo(() => {
+    const deactivated = searchedLinks.filter(isDeactivated).length;
+    return { all: searchedLinks.length, active: searchedLinks.length - deactivated, deactivated };
+  }, [searchedLinks]);
+
+  const filteredLinks = useMemo(
+    () =>
+      searchedLinks.filter(
+        (link) =>
+          statusFilter === 'all' ||
+          (statusFilter === 'active' && !isDeactivated(link)) ||
+          (statusFilter === 'deactivated' && isDeactivated(link)),
+      ),
+    [searchedLinks, statusFilter],
+  );
+
+  const hasSearch = searchTerm.trim() !== '';
+  const hasActiveFilters = hasSearch || statusFilter !== 'all' || assetFilter !== 'all';
+
+  // Any change to the result set sends the user back to the first page so a
+  // narrowed list never lands on an out-of-range (empty) page.
+  const updateSearch = (value: string) => {
+    setSearchTerm(value);
+    setCurrentPage(1);
+  };
+  const updateStatusFilter = (value: StatusFilter) => {
+    setStatusFilter(value);
+    setCurrentPage(1);
+  };
+  const updateAssetFilter = (value: string) => {
+    setAssetFilter(value);
+    setCurrentPage(1);
+  };
 
   const resetFilters = () => {
     setSearchTerm('');
@@ -464,31 +525,66 @@ export default function PaymentsPage() {
         }
       />
 
-      {/* Filter & Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center gap-3">
-        <div className="relative flex-1 w-full">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+      {/* Filter & Search Toolbar */}
+      <div className="flex flex-col gap-3 rounded-xl border border-border/60 bg-card/60 p-3 shadow-sm lg:flex-row lg:items-center">
+        <div className="relative w-full lg:max-w-sm lg:flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
+            type="search"
+            aria-label="Search payment links"
             placeholder="Search payment links by title or reference..."
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-9 bg-background/50 border-border/50"
+            onChange={(e) => updateSearch(e.target.value)}
+            className="pl-9 pr-9 bg-background/50 border-border/60 transition-colors hover:border-border focus-visible:border-primary/60 [&::-webkit-search-cancel-button]:hidden"
           />
+          {searchTerm && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => updateSearch('')}
+              className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
         </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <Select value={statusFilter} onValueChange={(val) => val && setStatusFilter(val)}>
-            <SelectTrigger className="w-full sm:w-[130px] bg-background/50 border-border/50">
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Status</SelectItem>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="deactivated">Deactivated</SelectItem>
-            </SelectContent>
-          </Select>
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center lg:ml-auto lg:w-auto">
+          <div
+            role="group"
+            aria-label="Filter by status"
+            className="flex w-full gap-1 overflow-x-auto rounded-lg border border-border/60 bg-background/50 p-1 sm:w-auto"
+          >
+            {STATUS_FILTERS.map(({ value, label }) => {
+              const selected = statusFilter === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => updateStatusFilter(value)}
+                  className={cn(
+                    'inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-none',
+                    selected
+                      ? 'border-primary/40 bg-primary/10 text-foreground shadow-sm'
+                      : 'border-transparent text-muted-foreground hover:border-border hover:bg-muted/60 hover:text-foreground',
+                  )}
+                >
+                  {label}
+                  <span
+                    className={cn(
+                      'rounded-full px-1.5 text-[11px] tabular-nums',
+                      selected ? 'bg-primary/20 text-foreground' : 'bg-muted text-muted-foreground',
+                    )}
+                  >
+                    {statusCounts[value]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-          <Select value={assetFilter} onValueChange={(val) => val && setAssetFilter(val)}>
-            <SelectTrigger className="w-full sm:w-[130px] bg-background/50 border-border/50">
+          <Select value={assetFilter} onValueChange={(val) => val && updateAssetFilter(val)}>
+            <SelectTrigger aria-label="Filter by asset" className="w-full sm:w-[140px] bg-background/50 border-border/60 transition-colors hover:border-border">
               <SelectValue placeholder="Asset" />
             </SelectTrigger>
             <SelectContent>
@@ -508,18 +604,25 @@ export default function PaymentsPage() {
           />
         </div>
       ) : isLoading ? (
-        <CardGridSkeleton className="md:grid-cols-2 lg:grid-cols-3" />
+        <CardGridSkeleton columns={3} cards={pageSize} />
       ) : paginatedLinks.length === 0 ? (
         <EmptyState
-          icon={Link2}
-          title={hasActiveFilters ? "No payment links match your filters" : "No payment links yet"}
+          variant="card"
+          icon={hasActiveFilters ? Search : Link2}
+          title={
+            hasSearch
+              ? 'No payment links match your search'
+              : hasActiveFilters
+                ? 'No payment links match your filters'
+                : 'No payment links yet'
+          }
           description={hasActiveFilters ? "Try adjusting or clearing your filters to see more results." : "Create your first payment link to start accepting crypto payments from customers."}
           action={{ label: 'New Payment Link', onClick: () => setIsCreateOpen(true) }}
           secondaryAction={hasActiveFilters ? { label: 'Reset filters', onClick: resetFilters } : undefined}
         />
       ) : (
         <>
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="payment-links-grid">
             {paginatedLinks.map((link) => (
               <PaymentLinkCard
                 key={link.id}
