@@ -38,9 +38,18 @@ export function SimulateMetricPanel({ rules, simulate }: Props) {
   }
 
   return (
-    <Card className="border-dashed border-border bg-card">
-      <CardHeader>
-        <CardTitle className="text-sm font-semibold">Simulate metric (development only)</CardTitle>
+    <Card className="border-2 border-dashed border-status-warn-border bg-card">
+      <CardHeader className="space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <CardTitle className="text-sm font-semibold">Simulate metric</CardTitle>
+          <span className="rounded-full border border-status-warn-border bg-status-warn-bg px-2 py-0.5 text-xs font-semibold text-status-warn">
+            Development only
+          </span>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Sends a test sample to the alert evaluator. A value at or above the threshold raises an alert. Not shown in
+          production builds.
+        </p>
       </CardHeader>
       <CardContent>
         <form onSubmit={submit} className="flex flex-wrap items-end gap-3">

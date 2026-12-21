@@ -10,7 +10,8 @@ import { SeverityBadge } from "@/components/admin/alerts/SeverityBadge";
 import { SimulateMetricPanel } from "@/components/admin/alerts/SimulateMetricPanel";
 import { useAlertFeed } from "@/lib/alerts/useAlertFeed";
 import { useNotify } from "@/lib/hooks/useNotify";
-import type { AlertEvent, AlertStatus } from "@/lib/alerts/types";
+import type { AlertEvent, AlertSeverity, AlertStatus } from "@/lib/alerts/types";
+import { sortForTriage } from "@/lib/alerts/triage";
 
 type Filter = "all" | AlertStatus;
 
@@ -25,6 +26,13 @@ const STATUS_LABEL: Record<AlertStatus, string> = {
   open: "Open",
   acknowledged: "Acknowledged",
   resolved: "Resolved",
+};
+
+/** Left edge accent, so severity can be scanned down the feed. */
+const SEVERITY_ACCENT: Record<AlertSeverity, string> = {
+  critical: "border-l-status-down",
+  warning: "border-l-status-warn",
+  info: "border-l-status-info",
 };
 
 function formatTime(iso: string): string {
@@ -46,7 +54,10 @@ function AlertRow({
     <li
       data-testid="alert-row"
       data-status={event.status}
-      className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-start sm:justify-between"
+      data-severity={event.severity}
+      className={`flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-start sm:justify-between ${
+        event.status === "resolved" ? "opacity-75" : `border-l-4 ${SEVERITY_ACCENT[event.severity]}`
+      }`}
     >
       <div className="min-w-0 space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
@@ -86,7 +97,7 @@ export default function AdminAlertsPage() {
   const [filter, setFilter] = useState<Filter>("all");
 
   const visible = useMemo(
-    () => (filter === "all" ? feed.events : feed.events.filter((e) => e.status === filter)),
+    () => sortForTriage(filter === "all" ? feed.events : feed.events.filter((e) => e.status === filter)),
     [feed.events, filter],
   );
 
