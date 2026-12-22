@@ -100,29 +100,29 @@ export function TransactionProgress<K extends string = SettlementStepKey>({
             <div className="flex flex-col items-center">
               <div
                 className={cn(
-                  "w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-all duration-500",
-                  isFailed && "bg-destructive/15",
-                  isCompletedStep && !isFailed && "bg-success/20 dark:bg-success/10",
-                  isActive && "bg-primary/20",
-                  isPending && "bg-muted"
+                  "w-8 h-8 rounded-full border flex items-center justify-center shrink-0 transition-all duration-500",
+                  isFailed && "bg-status-down-bg border-status-down-border",
+                  isCompletedStep && !isFailed && "bg-status-ok-bg border-status-ok-border",
+                  isActive && "bg-primary/15 border-primary/40",
+                  isPending && "bg-muted border-border"
                 )}
                 aria-current={isActive ? "step" : undefined}
               >
                 {isFailed ? (
-                  <XCircle className="w-5 h-5 text-destructive" />
+                  <XCircle className="w-5 h-5 text-status-down" aria-hidden="true" />
                 ) : isCompletedStep ? (
-                  <CheckCircle2 className="w-5 h-5 text-success dark:text-emerald-400" />
+                  <CheckCircle2 className="w-5 h-5 text-status-ok" aria-hidden="true" />
                 ) : isActive ? (
                   <Loader2 className="w-5 h-5 text-primary animate-spin" aria-label={`${step.label} in progress`} />
                 ) : (
-                  <Circle className="w-5 h-5 text-muted-foreground/40" />
+                  <Circle className="w-5 h-5 text-muted-foreground/40" aria-hidden="true" />
                 )}
               </div>
               {index < steps.length - 1 && (
                 <div
                   className={cn(
                     "w-px h-10 mt-1 transition-all duration-500",
-                    isCompletedStep && !isFailed ? "bg-success/40 dark:bg-emerald-700" : "bg-border"
+                    isCompletedStep && !isFailed ? "bg-status-ok-border" : "bg-border"
                   )}
                 />
               )}
@@ -131,22 +131,22 @@ export function TransactionProgress<K extends string = SettlementStepKey>({
               <p
                 className={cn(
                   "text-sm font-semibold transition-colors flex items-center gap-1.5",
-                  isFailed && "text-destructive",
-                  isCompletedStep && !isFailed && "text-success dark:text-emerald-400",
+                  isFailed && "text-status-down",
+                  isCompletedStep && !isFailed && "text-status-ok",
                   isActive && "text-foreground",
-                  isPending && "text-muted-foreground/50"
+                  isPending && "text-muted-foreground/60"
                 )}
               >
                 {step.label}
-                {isFailed && <AlertTriangle className="w-3.5 h-3.5 text-destructive" />}
+                {isFailed && <AlertTriangle className="w-3.5 h-3.5 text-status-down" aria-hidden="true" />}
               </p>
               <p
                 className={cn(
                   "text-xs mt-0.5 transition-colors",
-                  isFailed && "text-destructive/80",
-                  isCompletedStep && !isFailed && "text-success/70 dark:text-emerald-400/70",
+                  isFailed && "text-status-down/80",
+                  isCompletedStep && !isFailed && "text-muted-foreground",
                   isActive && "text-muted-foreground",
-                  isPending && "text-muted-foreground/40"
+                  isPending && "text-muted-foreground/50"
                 )}
               >
                 {isFailed ? "Failed — see error below" : step.description}

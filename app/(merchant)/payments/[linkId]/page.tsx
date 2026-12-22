@@ -23,8 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Toggle } from "@/components/ui/toggle";
-import { StatusBadge } from "@/components/shared";
-import { CurrencyDisplay } from "@/components/shared";
+import { StatusBadge, CurrencyDisplay, CopyAddress, EmptyState } from "@/components/shared";
 import { QRCodeModal } from "@/components/payments/QRCode";
 import { LinkAnalytics } from "@/components/payments/LinkAnalytics";
 import {
@@ -804,50 +803,79 @@ export default function PaymentLinkDetailPage() {
           </div>
         </CardHeader>
         <CardContent className="pt-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Payer</TableHead>
-                <TableHead>Tx Hash</TableHead>
-                <TableHead>Amount</TableHead>
-                <TableHead>Status / Details</TableHead>
-                <TableHead>Timestamp</TableHead>
-                <TableHead className="text-right">Action</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {attempts.map((att) => (
-                <TableRow key={att.id}>
-                  <TableCell className="font-mono text-xs font-medium">{att.payer}</TableCell>
-                  <TableCell className="font-mono text-xs text-muted-foreground">{att.txHash ?? '—'}</TableCell>
-                  <TableCell className="font-semibold"><CurrencyDisplay amount={att.amount} /></TableCell>
-                  <TableCell>
-                    <div className="flex flex-col gap-0.5">
-                      <StatusBadge status={att.status} />
-                      {att.failureReason && (
-                        <span className="text-[10px] text-destructive max-w-[200px] truncate" title={att.failureReason}>
-                          {att.failureReason}
-                        </span>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{formatDate(att.timestamp)}</TableCell>
-                  <TableCell className="text-right">
-                    {att.status === "failed" && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-8 text-xs gap-1.5"
-                        onClick={() => handleRetryAttempt(att.id)}
-                      >
-                        <RotateCcw className="w-3 h-3 text-primary" /> Retry
-                      </Button>
-                    )}
-                  </TableCell>
+          <div className="rounded-md border border-border/50 overflow-hidden">
+            <Table>
+              <TableHeader className="bg-muted/50">
+                <TableRow className="border-border/50 hover:bg-transparent">
+                  <TableHead className="px-4 py-2.5 text-sm font-medium">Date</TableHead>
+                  <TableHead className="px-4 py-2.5 text-sm font-medium">Payer</TableHead>
+                  <TableHead className="px-4 py-2.5 text-sm font-medium">Tx Hash</TableHead>
+                  <TableHead className="px-4 py-2.5 text-sm font-medium text-right">Amount ({linkDetails.currency})</TableHead>
+                  <TableHead className="px-4 py-2.5 text-sm font-medium text-center">Status</TableHead>
+                  <TableHead className="px-4 py-2.5 text-sm font-medium text-right">Action</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {attempts.length === 0 ? (
+                  <EmptyState
+                    colSpan={6}
+                    icon={Activity}
+                    title="No payment attempts yet"
+                    description="Customer payment submissions for this link will appear here."
+                  />
+                ) : (
+                  attempts.map((att) => (
+                    <TableRow key={att.id} className="border-border/50 hover:bg-muted/30">
+                      <TableCell className="px-4 py-2.5 text-sm text-muted-foreground whitespace-nowrap">
+                        {formatDate(att.timestamp)}
+                      </TableCell>
+                      <TableCell className="px-4 py-2.5 text-sm">
+                        <CopyAddress address={att.payer} />
+                      </TableCell>
+                      <TableCell className="px-4 py-2.5 text-sm">
+                        {att.txHash ? (
+                          <CopyAddress address={att.txHash} />
+                        ) : (
+                          <span className="font-mono text-xs text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="px-4 py-2.5 text-sm text-right font-medium">
+                        <CurrencyDisplay amount={att.amount} currency={linkDetails.currency} />
+                      </TableCell>
+                      <TableCell className="px-4 py-2.5 text-sm text-center">
+                        <div className="inline-flex flex-col items-center gap-1">
+                          <StatusBadge status={att.status} />
+                          {att.failureReason && (
+                            <span
+                              className="text-[11px] text-status-down max-w-[200px] truncate"
+                              title={att.failureReason}
+                            >
+                              {att.failureReason}
+                            </span>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell className="px-4 py-2.5 text-sm text-right">
+                        {att.status === "failed" ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 text-xs gap-1.5"
+                            onClick={() => handleRetryAttempt(att.id)}
+                          >
+                            <RotateCcw className="w-3 h-3 text-primary" aria-hidden="true" />
+                            Retry
+                          </Button>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
         </CardContent>
       </Card>
 
