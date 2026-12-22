@@ -8,12 +8,12 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Eye, Users, TrendingUp, DollarSign, Globe, ExternalLink } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { formatCurrency } from "@/lib/utils/format";
 import dynamic from "next/dynamic";
 import { Skeleton } from "@/components/ui";
 import { subDays, format } from "date-fns";
-import { ErrorBoundary } from '@/components/shared';
+import { ErrorBoundary, StatCard } from "@/components/shared";
+import type { ClicksChartPoint } from "@/components/charts/ClicksChart";
 
 const ClicksChart = dynamic(
   () => import("@/components/charts/ClicksChart"),
@@ -41,16 +41,22 @@ export interface LinkAnalyticsData {
   conversionRate: number;
   revenue: number;
   currency: string;
-  viewsTimeline: { date: string; clicks: number }[];
+  viewsTimeline: ClicksChartPoint[];
   geographicBreakdown: GeoData[];
   referrerList: ReferrerData[];
 }
 
-function generateViewsTimeline(): { date: string; clicks: number }[] {
-  return Array.from({ length: 30 }, (_, i) => ({
-    date: format(subDays(new Date(), 29 - i), "MMM d"),
-    clicks: Math.floor(Math.random() * 15 + 1),
-  }));
+function generateViewsTimeline(conversionRate: number): ClicksChartPoint[] {
+  const ratio = Math.max(0, Math.min(1, conversionRate / 100));
+  return Array.from({ length: 30 }, (_, i) => {
+    const clicks = Math.floor(((i * 7 + 5) % 15) + 3);
+    const conversions = Math.max(0, Math.round(clicks * ratio));
+    return {
+      date: format(subDays(new Date(), 29 - i), "MMM d"),
+      clicks,
+      conversions,
+    };
+  });
 }
 
 function generateGeoData(): GeoData[] {
@@ -96,112 +102,59 @@ export function LinkAnalytics({
       conversionRate,
       revenue,
       currency,
-      viewsTimeline: generateViewsTimeline(),
+      viewsTimeline: generateViewsTimeline(conversionRate),
       geographicBreakdown: generateGeoData(),
       referrerList: generateReferrerData(),
     }),
     [views, conversionRate, revenue, currency]
   );
 
-  const kpiCards = [
-    {
-      label: "Total Views",
-      value: analyticsData.totalViews.toLocaleString(),
-      icon: Eye,
-      gradient: "from-blue-50/60 to-transparent dark:from-blue-500/5",
-      iconBg: "bg-info/20",
-      iconColor: "text-info",
-    },
-    {
-      label: "Unique Visitors",
-      value: analyticsData.uniqueVisitors.toLocaleString(),
-      icon: Users,
-      gradient: "from-purple-50/60 to-transparent dark:from-purple-500/5",
-      iconBg: "bg-purple-100 dark:bg-purple-500/10",
-      iconColor: "text-purple-600 dark:text-purple-400",
-    },
-    {
-      label: "Conversion Rate",
-      value: `${analyticsData.conversionRate}%`,
-      icon: TrendingUp,
-      gradient: "from-emerald-50/60 to-transparent dark:from-emerald-500/5",
-      iconBg: "bg-success/20",
-      iconColor: "text-success",
-    },
-    {
-      label: "Revenue",
-      value: formatCurrency(analyticsData.revenue),
-      icon: DollarSign,
-      gradient: "from-amber-50/60 to-transparent dark:from-amber-500/5",
-      iconBg: "bg-primary/20",
-      iconColor: "text-primary",
-    },
-  ];
-
   return (
     <div className="space-y-6">
-      <Card className="border border-border bg-card shadow-sm">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base font-semibold text-foreground">
-            Analytics Overview
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="pt-0">
-          <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-            {kpiCards.map((card) => {
-              const Icon = card.icon as unknown as React.ComponentType<{ className?: string }>;
-              return (
-                <div
-                  key={card.label}
-                  className="relative overflow-hidden rounded-xl border border-border bg-card p-4"
-                >
-                  <div
-                    className={cn(
-                      "absolute inset-0 bg-gradient-to-br pointer-events-none",
-                      card.gradient
-                    )}
-                  />
-                  <div className="relative flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                      {card.label}
-                    </span>
-                    <div
-                      className={cn(
-                        "w-7 h-7 rounded-lg flex items-center justify-center",
-                        card.iconBg
-                      )}
-                    >
-                      <Icon className={cn("w-3.5 h-3.5", card.iconColor)} />
-                    </div>
-                  </div>
-                  <div className="relative text-lg font-bold text-foreground">
-                    {card.value}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </CardContent>
-      </Card>
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          title="Total Views"
+          value={analyticsData.totalViews.toLocaleString()}
+          icon={Eye}
+          color="blue"
+        />
+        <StatCard
+          title="Unique Visitors"
+          value={analyticsData.uniqueVisitors.toLocaleString()}
+          icon={Users}
+          color="purple"
+        />
+        <StatCard
+          title="Conversion Rate"
+          value={`${analyticsData.conversionRate}%`}
+          icon={TrendingUp}
+          color="emerald"
+        />
+        <StatCard
+          title="Revenue"
+          value={formatCurrency(analyticsData.revenue)}
+          icon={DollarSign}
+          color="amber"
+        />
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-7">
-        <Card className="lg:col-span-4 border border-border bg-card shadow-sm">
-          <CardHeader className="pb-4">
-            <CardTitle className="text-sm font-semibold text-foreground">
-              Views Over Time
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
+        <div className="lg:col-span-4">
           <ErrorBoundary>
-            <ClicksChart data={analyticsData.viewsTimeline} height={260} />
+            <ClicksChart
+              title="Daily Clicks vs Conversions"
+              description="30-day visitor clicks compared with completed checkouts"
+              data={analyticsData.viewsTimeline}
+              height={260}
+              framed
+            />
           </ErrorBoundary>
-          </CardContent>
-        </Card>
+        </div>
 
-        <Card className="lg:col-span-3 border border-border bg-card shadow-sm">
+        <Card className="lg:col-span-3 border border-border bg-card shadow-card">
           <CardHeader className="pb-3">
             <div className="flex items-center gap-2">
-              <Globe className="w-4 h-4 text-info" />
+              <Globe className="w-4 h-4 text-status-info" aria-hidden="true" />
               <CardTitle className="text-sm font-semibold text-foreground">
                 Geographic Distribution
               </CardTitle>
@@ -210,21 +163,19 @@ export function LinkAnalytics({
           <CardContent className="pt-0">
             <div className="space-y-3">
               {analyticsData.geographicBreakdown.map((geo) => (
-                <div key={geo.country} className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm text-foreground font-medium">
-                      {geo.country}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3">
+                <div key={geo.country} className="flex items-center justify-between gap-3">
+                  <span className="text-sm text-foreground font-medium truncate">
+                    {geo.country}
+                  </span>
+                  <div className="flex items-center gap-3 shrink-0">
                     <div className="w-24 h-1.5 rounded-full bg-muted overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-info"
+                        className="h-full rounded-full bg-status-info"
                         style={{ width: `${geo.percentage}%` }}
                       />
                     </div>
-                    <span className="text-xs text-muted-foreground w-12 text-right tabular-nums">
-                      {geo.visitors}
+                    <span className="text-xs text-muted-foreground w-10 text-right tabular-nums">
+                      {geo.visitors.toLocaleString()}
                     </span>
                   </div>
                 </div>
@@ -234,33 +185,41 @@ export function LinkAnalytics({
         </Card>
       </div>
 
-      <Card className="border border-border bg-card shadow-sm">
+      <Card className="border border-border bg-card shadow-card">
         <CardHeader className="pb-3">
           <div className="flex items-center gap-2">
-            <ExternalLink className="w-4 h-4 text-primary" />
+            <ExternalLink className="w-4 h-4 text-primary" aria-hidden="true" />
             <CardTitle className="text-sm font-semibold text-foreground">
               Referrer Sources
             </CardTitle>
           </div>
         </CardHeader>
         <CardContent className="pt-0">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {analyticsData.referrerList.map((ref) => (
               <div
                 key={ref.source}
-                className="flex items-center justify-between p-3 rounded-lg border border-border bg-muted/50"
+                className="flex flex-col gap-2 p-3 rounded-xl border border-border bg-muted/30"
               >
-                <div className="flex flex-col">
-                  <span className="text-sm font-medium text-foreground">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-foreground truncate">
                     {ref.source}
                   </span>
-                  <span className="text-xs text-muted-foreground">
-                    {ref.percentage}% of traffic
+                  <span className="text-sm font-bold text-foreground tabular-nums">
+                    {ref.visits.toLocaleString()}
                   </span>
                 </div>
-                <span className="text-sm font-bold text-foreground tabular-nums">
-                  {ref.visits}
-                </span>
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-primary"
+                      style={{ width: `${ref.percentage}%` }}
+                    />
+                  </div>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {ref.percentage}%
+                  </span>
+                </div>
               </div>
             ))}
           </div>
