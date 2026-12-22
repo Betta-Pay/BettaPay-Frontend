@@ -243,7 +243,7 @@ export default function SettlementPage() {
             <span className="text-xs font-bold tracking-widest text-primary uppercase font-mono">
               Liquidity Protocol
             </span>
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-status-ok-bg text-status-ok border border-status-ok-border">
               SEP-24 Anchor Active
             </span>
           </div>
@@ -278,13 +278,13 @@ export default function SettlementPage() {
       />
 
       {/* 1. UNIFIED LIQUIDITY & PAYOUT HERO CARD */}
-      <Card className="border border-primary/30 bg-gradient-to-br from-amber-50/70 via-card to-card dark:from-amber-950/20 dark:via-card dark:to-card rounded-2xl shadow-sm overflow-hidden">
+      <Card className="border border-primary/30 bg-gradient-to-br from-primary/10 via-card to-card rounded-2xl shadow-card overflow-hidden">
         <CardContent className="p-5 sm:p-6">
           <div className="grid gap-6 md:grid-cols-12 items-center">
             {/* Left Balance Segment: Available for Payout */}
             <div className="md:col-span-7 space-y-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 font-mono">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="w-2 h-2 rounded-full bg-status-ok animate-pulse" aria-hidden="true" />
                 Available to Settle / Payout (USDC)
               </span>
               <div className="flex flex-wrap items-baseline gap-3">
@@ -299,7 +299,7 @@ export default function SettlementPage() {
                 <p>
                   Locked on Stellar non-custodial smart contracts · Rate guaranteed at ₦1,600 / USDC
                 </p>
-                <span className="font-semibold text-foreground">
+                <span className="font-semibold text-foreground tabular-nums">
                   Total Settled: $54,200.00 USDC
                 </span>
               </div>
@@ -308,7 +308,7 @@ export default function SettlementPage() {
             {/* Right Balance Segment: In-Transit to Bank */}
             <div className="md:col-span-5 md:border-l md:border-border/70 md:pl-6 space-y-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 font-mono">
-                <Clock className="w-3.5 h-3.5 text-amber-500" />
+                <Clock className="w-3.5 h-3.5 text-status-warn" aria-hidden="true" />
                 Pending Settlement (In-Transit to Bank)
               </span>
               <div>
@@ -344,21 +344,28 @@ export default function SettlementPage() {
         </CardHeader>
 
         <CardContent className="space-y-4 pt-1">
-          <div className="grid gap-3 md:grid-cols-3">
+          <div
+            role="radiogroup"
+            aria-label="Automated settlement rule"
+            className="grid gap-3 md:grid-cols-3"
+          >
             {/* Rule 1: Instant Auto-Settle */}
-            <div
+            <button
+              type="button"
+              role="radio"
+              aria-checked={settlementRule === "instant"}
               onClick={() => handleRuleChange("instant")}
               className={cn(
-                "p-4 rounded-xl border cursor-pointer transition-all duration-200 relative flex flex-col justify-between",
+                "p-4 rounded-xl border text-left transition-all duration-200 relative flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 settlementRule === "instant"
-                  ? "border-primary bg-primary/10 shadow-[0_0_12px_rgba(240,165,0,0.12)] ring-1 ring-primary"
+                  ? "border-primary bg-primary/10 shadow-card-hover ring-1 ring-primary"
                   : "border-border bg-card hover:bg-muted/40"
               )}
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="w-8 h-8 rounded-lg bg-primary/15 flex items-center justify-center text-primary">
-                    <Zap className="w-4 h-4" />
+                    <Zap className="w-4 h-4" aria-hidden="true" />
                   </div>
                   {settlementRule === "instant" && (
                     <Badge variant="default" className="text-[10px] h-5 bg-primary text-primary-foreground font-semibold">
@@ -373,26 +380,29 @@ export default function SettlementPage() {
                   </p>
                 </div>
               </div>
-              <div className="mt-4 pt-2 border-t border-border/60 text-[11px] text-muted-foreground flex justify-between font-mono">
+              <div className="mt-4 pt-2 border-t border-border/60 text-[11px] text-muted-foreground flex justify-between font-mono tabular-nums">
                 <span>Disbursement</span>
                 <span className="font-semibold text-foreground">&lt; 5 minutes</span>
               </div>
-            </div>
+            </button>
 
             {/* Rule 2: Scheduled Batch */}
-            <div
+            <button
+              type="button"
+              role="radio"
+              aria-checked={settlementRule === "batch"}
               onClick={() => handleRuleChange("batch")}
               className={cn(
-                "p-4 rounded-xl border cursor-pointer transition-all duration-200 relative flex flex-col justify-between",
+                "p-4 rounded-xl border text-left transition-all duration-200 relative flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 settlementRule === "batch"
-                  ? "border-primary bg-primary/10 shadow-[0_0_12px_rgba(240,165,0,0.12)] ring-1 ring-primary"
+                  ? "border-primary bg-primary/10 shadow-card-hover ring-1 ring-primary"
                   : "border-border bg-card hover:bg-muted/40"
               )}
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="w-8 h-8 rounded-lg bg-primary/15 flex items-center justify-center text-primary">
-                    <CalendarClock className="w-4 h-4" />
+                    <CalendarClock className="w-4 h-4" aria-hidden="true" />
                   </div>
                   {settlementRule === "batch" && (
                     <Badge variant="default" className="text-[10px] h-5 bg-primary text-primary-foreground font-semibold">
@@ -407,26 +417,29 @@ export default function SettlementPage() {
                   </p>
                 </div>
               </div>
-              <div className="mt-4 pt-2 border-t border-border/60 text-[11px] text-muted-foreground flex justify-between font-mono">
+              <div className="mt-4 pt-2 border-t border-border/60 text-[11px] text-muted-foreground flex justify-between font-mono tabular-nums">
                 <span>Fee Optimization</span>
-                <span className="font-semibold text-emerald-600 dark:text-emerald-400">Save 40% on fees</span>
+                <span className="font-semibold text-status-ok">Save 40% on fees</span>
               </div>
-            </div>
+            </button>
 
             {/* Rule 3: Manual Payout */}
-            <div
+            <button
+              type="button"
+              role="radio"
+              aria-checked={settlementRule === "manual"}
               onClick={() => handleRuleChange("manual")}
               className={cn(
-                "p-4 rounded-xl border cursor-pointer transition-all duration-200 relative flex flex-col justify-between",
+                "p-4 rounded-xl border text-left transition-all duration-200 relative flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 settlementRule === "manual"
-                  ? "border-primary bg-primary/10 shadow-[0_0_12px_rgba(240,165,0,0.12)] ring-1 ring-primary"
+                  ? "border-primary bg-primary/10 shadow-card-hover ring-1 ring-primary"
                   : "border-border bg-card hover:bg-muted/40"
               )}
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="w-8 h-8 rounded-lg bg-primary/15 flex items-center justify-center text-primary">
-                    <Banknote className="w-4 h-4" />
+                    <Banknote className="w-4 h-4" aria-hidden="true" />
                   </div>
                   {settlementRule === "manual" && (
                     <Badge variant="default" className="text-[10px] h-5 bg-primary text-primary-foreground font-semibold">
@@ -445,19 +458,19 @@ export default function SettlementPage() {
                 <span>Control</span>
                 <span className="font-semibold text-foreground">On-Demand</span>
               </div>
-            </div>
+            </button>
           </div>
 
           {/* Transparent Live Fee Breakdown Note */}
           <div className="p-3.5 rounded-xl bg-muted/40 border border-border/60 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-500 flex-shrink-0" />
+              <ShieldCheck className="w-4 h-4 text-status-ok flex-shrink-0" aria-hidden="true" />
               <span className="text-muted-foreground">
                 <strong className="text-foreground">Transparent Fee Guarantee:</strong> Stellar ledger fee (0.00001 XLM) + Anchor swap (0.15%) + Flat CBN disbursement (₦50). Zero hidden spread.
               </span>
             </div>
             <Link href="/pricing" className="text-primary hover:underline font-semibold flex items-center gap-1 text-[11px]">
-              View fee schedule <ChevronRight className="w-3 h-3" />
+              View fee schedule <ChevronRight className="w-3 h-3" aria-hidden="true" />
             </Link>
           </div>
         </CardContent>
@@ -477,21 +490,31 @@ export default function SettlementPage() {
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Filter pills */}
-            <div className="flex items-center gap-1 bg-muted/60 p-1 rounded-xl border border-border/40 text-xs">
-              {["ALL", "COMPLETED", "PROCESSING", "FAILED"].map((filter) => (
-                <button
-                  key={filter}
-                  onClick={() => setActiveFilter(filter)}
-                  className={cn(
-                    "px-2.5 py-1 rounded-lg font-medium transition-all text-xs",
-                    activeFilter === filter
-                      ? "bg-card text-foreground font-semibold shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  {filter === "ALL" ? "All" : filter.charAt(0) + filter.slice(1).toLowerCase()}
-                </button>
-              ))}
+            <div
+              role="tablist"
+              aria-label="Filter settlement history by status"
+              className="flex items-center gap-1 bg-muted/60 p-1 rounded-xl border border-border/40 text-xs"
+            >
+              {["ALL", "COMPLETED", "PROCESSING", "FAILED"].map((filter) => {
+                const isSelected = activeFilter === filter;
+                return (
+                  <button
+                    key={filter}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => setActiveFilter(filter)}
+                    className={cn(
+                      "px-2.5 py-1 rounded-lg font-medium transition-all text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      isSelected
+                        ? "bg-card text-foreground font-semibold shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {filter === "ALL" ? "All" : filter.charAt(0) + filter.slice(1).toLowerCase()}
+                  </button>
+                );
+              })}
             </div>
 
             <BatchInvoiceDownload settlements={filteredSettlements} />
@@ -552,9 +575,9 @@ export default function SettlementPage() {
                     <tr>
                       <th className="py-3 px-4">Date / Time</th>
                       <th className="py-3 px-4">Destination Bank</th>
-                      <th className="py-3 px-4">Gross USDC</th>
-                      <th className="py-3 px-4">Disbursed NGN</th>
-                      <th className="py-3 px-4">Anchor Status</th>
+                      <th className="py-3 px-4 text-right">Gross USDC</th>
+                      <th className="py-3 px-4 text-right">Disbursed NGN</th>
+                      <th className="py-3 px-4 text-center">Anchor Status</th>
                       <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
@@ -564,7 +587,7 @@ export default function SettlementPage() {
                         key={s.id}
                         className="hover:bg-muted/30 transition-colors"
                       >
-                        <td className="py-3 px-4 font-mono text-muted-foreground">
+                        <td className="py-3 px-4 font-mono tabular-nums text-muted-foreground whitespace-nowrap">
                           {new Date(s.createdAt).toLocaleDateString()}
                           <span className="block text-[10px] text-muted-foreground/80">
                             {new Date(s.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -572,22 +595,26 @@ export default function SettlementPage() {
                         </td>
                         <td className="py-3 px-4">
                           <p className="font-semibold text-foreground flex items-center gap-1.5">
-                            <Building2 className="w-3.5 h-3.5 text-muted-foreground" />
+                            <Building2 className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
                             {s.bankName ?? "Zenith Bank PLC"}
                           </p>
-                          <p className="text-[11px] font-mono text-muted-foreground">
+                          <p className="text-[11px] font-mono tabular-nums text-muted-foreground">
                             {s.accountNumber
                               ? `••••${s.accountNumber.slice(-4)}`
                               : "••••4829"}
                           </p>
                         </td>
-                        <td className="py-3 px-4 font-bold text-foreground font-mono">
+                        <td className="py-3 px-4 text-right font-bold text-foreground font-mono tabular-nums">
                           <CurrencyDisplay amount={s.amountUsdc} />
                         </td>
-                        <td className="py-3 px-4 font-bold text-foreground font-mono">
-                          ₦{(s.amountNgn ?? s.amountUsdc * 1600).toLocaleString()}
+                        <td className="py-3 px-4 text-right font-bold text-foreground font-mono tabular-nums">
+                          <CurrencyDisplay
+                            amount={s.amountNgn ?? s.amountUsdc * 1600}
+                            currency="NGN"
+                            showDecimals={false}
+                          />
                         </td>
-                        <td className="py-3 px-4">
+                        <td className="py-3 px-4 text-center">
                           <StatusBadge
                             status={s.status as "completed" | "pending" | "failed"}
                           />
@@ -718,12 +745,12 @@ export default function SettlementPage() {
       )}
 
       {!bankLoading && bankAccount && (
-        <Card className="border border-emerald-500/30 bg-emerald-500/5 rounded-2xl">
+        <Card className="border border-status-ok-border bg-status-ok-bg rounded-2xl">
           <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5">
             <div className="flex items-start gap-4 flex-1">
-              <CheckCircle2 className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
+              <CheckCircle2 className="w-5 h-5 text-status-ok mt-0.5 flex-shrink-0" aria-hidden="true" />
               <div>
-                <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+                <p className="text-sm font-semibold text-status-ok">
                   Primary Payout Bank Account Active
                 </p>
                 <p className="text-xs text-muted-foreground mt-0.5">
