@@ -109,10 +109,15 @@ export function BatchInvoiceDownload({ settlements, disabled }: BatchInvoiceDown
         disabled={disabled || completed.length === 0}
         aria-disabled={disabled || completed.length === 0}
         onClick={() => setPreviewOpen(true)}
-        className="border-border text-muted-foreground rounded-xl text-xs h-8 px-3"
+        className="border-border text-muted-foreground hover:text-foreground rounded-xl text-xs h-8 px-3 gap-1.5"
       >
-        <FileDown className="w-3 h-3 mr-1.5" />
-        Download Invoices
+        <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
+        <span>Download Invoices</span>
+        {completed.length > 0 && (
+          <span className="rounded-full bg-muted px-1.5 py-0.2 text-[10px] font-semibold tabular-nums text-foreground">
+            {completed.length}
+          </span>
+        )}
       </Button>
       <InvoicePreviewModal
         open={previewOpen}

@@ -190,11 +190,11 @@ export const SettlementConfirmation = ({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               {isFailed ? (
-                <AlertTriangle className="w-4 h-4 text-destructive" />
+                <AlertTriangle className="w-4 h-4 text-status-down" aria-hidden="true" />
               ) : isDone ? (
-                <CheckCircle2 className="w-4 h-4 text-success" />
+                <CheckCircle2 className="w-4 h-4 text-status-ok" aria-hidden="true" />
               ) : (
-                <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                <Loader2 className="w-4 h-4 animate-spin text-primary" aria-hidden="true" />
               )}
               {isFailed ? "Settlement Failed" : isDone ? "Settlement Complete" : "Processing Settlement"}
             </DialogTitle>
@@ -206,9 +206,9 @@ export const SettlementConfirmation = ({
           </DialogHeader>
           <TransactionProgress status={progressStatus} failedStep={failedStep} />
           {isFailed && errorMessage && (
-            <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-destructive mt-0.5 shrink-0" />
-              <p className="text-xs text-destructive">{errorMessage}</p>
+            <div className="rounded-lg border border-status-down-border bg-status-down-bg p-3 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-status-down mt-0.5 shrink-0" aria-hidden="true" />
+              <p className="text-xs text-status-down">{errorMessage}</p>
             </div>
           )}
           <DialogFooter>
@@ -250,66 +250,66 @@ export const SettlementConfirmation = ({
     return (
       <>
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 print:relative print:inset-auto print:p-0">
-          <div className="bg-popover rounded-xl border border-border/50 shadow-dropdown max-w-md w-full p-6 space-y-6 print:shadow-none print:border-0 print:max-w-full">
+          <div className="bg-popover text-popover-foreground rounded-2xl border border-border shadow-dropdown max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 space-y-6 print:shadow-none print:border-0 print:max-w-full print:bg-background print:text-foreground">
             <div className="text-center space-y-2 print:mb-6">
-              <div className="w-12 h-12 bg-success/20 dark:bg-success/10 rounded-full flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-6 h-6 text-success dark:text-emerald-400" />
+              <div className="w-12 h-12 bg-status-ok-bg border border-status-ok-border rounded-full flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-6 h-6 text-status-ok" aria-hidden="true" />
               </div>
-              <h2 className="text-lg font-bold text-foreground print:text-2xl">Settlement Receipt</h2>
+              <h2 className="text-lg font-heading font-bold text-foreground print:text-2xl">Settlement Receipt</h2>
               <p className="text-xs text-muted-foreground print:hidden">Settlement completed successfully</p>
             </div>
 
             <div className="space-y-3 print:space-y-2">
-              <div className="bg-muted rounded-xl p-4 space-y-3 print:bg-gray-50 print:border print:border-gray-200">
-                <div className="flex justify-between items-center">
-                  <span className="text-xs text-muted-foreground print:text-gray-500">Transaction Hash</span>
-                  <span className="text-xs font-mono font-semibold text-foreground print:text-gray-900">{MOCK_TX_HASH}</span>
+              <div className="bg-muted/60 rounded-xl border border-border/60 p-4 space-y-3 print:bg-transparent print:border-border">
+                <div className="flex justify-between items-center gap-4">
+                  <span className="text-xs text-muted-foreground shrink-0">Transaction Hash</span>
+                  <span className="text-xs font-mono font-semibold text-foreground truncate">{MOCK_TX_HASH}</span>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-xs text-muted-foreground print:text-gray-500">Settled Amount (Net)</span>
-                  <span className="text-sm font-bold text-foreground print:text-gray-900">
+                <div className="flex justify-between items-center gap-4">
+                  <span className="text-xs text-muted-foreground">Settled Amount (Net)</span>
+                  <span className="text-sm font-bold text-foreground tabular-nums">
                     <CurrencyDisplay amount={netAmount} />
                   </span>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-xs text-muted-foreground print:text-gray-500">NGN Equivalent</span>
-                  <span className="text-sm font-bold text-foreground print:text-gray-900">₦{netAmountNgn.toLocaleString()}</span>
+                <div className="flex justify-between items-center gap-4">
+                  <span className="text-xs text-muted-foreground">NGN Equivalent</span>
+                  <span className="text-sm font-bold text-foreground tabular-nums">₦{netAmountNgn.toLocaleString()}</span>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-xs text-muted-foreground print:text-gray-500">Exchange Rate</span>
-                  <span className="text-xs font-semibold text-foreground print:text-gray-900">₦{exchangeRate.toLocaleString()} / USDC</span>
+                <div className="flex justify-between items-center gap-4">
+                  <span className="text-xs text-muted-foreground">Exchange Rate</span>
+                  <span className="text-xs font-semibold text-foreground tabular-nums">₦{exchangeRate.toLocaleString()} / USDC</span>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-xs text-muted-foreground print:text-gray-500">Platform Fee</span>
-                  <span className="text-xs font-semibold text-foreground print:text-gray-900">
+                <div className="flex justify-between items-center gap-4">
+                  <span className="text-xs text-muted-foreground">Platform Fee</span>
+                  <span className="text-xs font-semibold text-foreground tabular-nums">
                     <CurrencyDisplay amount={feeAmount} /> ({formatFeeBps(feeSnapshot.effectiveFeeBps)})
                   </span>
                 </div>
                 {feeSnapshot.discountAppliedUsdc > 0 && (
-                  <div className="flex justify-between items-center text-xs text-emerald-600 dark:text-emerald-400">
+                  <div className="flex justify-between items-center gap-4 text-xs text-status-ok tabular-nums">
                     <span>Discount Applied</span>
                     <span>- <CurrencyDisplay amount={feeSnapshot.discountAppliedUsdc} /> ({feeSnapshot.discountTier || `${feeSnapshot.discountBps} bps`})</span>
                   </div>
                 )}
-                <div className="flex justify-between items-center">
-                  <span className="text-xs text-muted-foreground print:text-gray-500">Rule Snapshot</span>
-                  <span className="text-xs font-mono text-foreground print:text-gray-900">{feeSnapshot.feeVersion || 'v1.0.0'} ({feeSnapshot.ruleSource || 'governance'})</span>
+                <div className="flex justify-between items-center gap-4">
+                  <span className="text-xs text-muted-foreground">Rule Snapshot</span>
+                  <span className="text-xs font-mono text-foreground">{feeSnapshot.feeVersion || 'v1.0.0'} ({feeSnapshot.ruleSource || 'governance'})</span>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-xs text-muted-foreground print:text-gray-500">Date</span>
-                  <span className="text-xs font-semibold text-foreground print:text-gray-900">{receiptDate}</span>
+                <div className="flex justify-between items-center gap-4">
+                  <span className="text-xs text-muted-foreground">Date</span>
+                  <span className="text-xs font-semibold text-foreground tabular-nums">{receiptDate}</span>
                 </div>
               </div>
 
-              <div className="border border-border rounded-xl p-4 space-y-3 print:border-gray-200">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider print:text-gray-500">Destination Bank</p>
+              <div className="border border-border rounded-xl p-4 space-y-3">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Destination Bank</p>
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
-                    <Building2 className="w-4 h-4 text-primary" />
+                  <div className="w-9 h-9 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
+                    <Building2 className="w-4 h-4 text-primary" aria-hidden="true" />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-foreground print:text-gray-900">{bankName}</p>
-                    <p className="text-xs text-muted-foreground print:text-gray-600">{accountNumber}</p>
+                    <p className="text-sm font-semibold text-foreground">{bankName}</p>
+                    <p className="text-xs font-mono tabular-nums text-muted-foreground">{accountNumber}</p>
                   </div>
                 </div>
               </div>
@@ -317,7 +317,7 @@ export const SettlementConfirmation = ({
 
             <div className="flex flex-col gap-2 print:hidden">
               <Button onClick={handleDownloadReceipt} className="w-full">
-                <Download className="w-4 h-4 mr-2" />
+                <Download className="w-4 h-4 mr-2" aria-hidden="true" />
                 Download Receipt
               </Button>
               <Button variant="outline" onClick={handleClose} className="w-full">
@@ -325,12 +325,12 @@ export const SettlementConfirmation = ({
               </Button>
             </div>
 
-            <div className="hidden print:block print:text-center print:text-xs print:text-gray-400 print:mt-8 print:border-t print:border-gray-200 print:pt-4">
+            <div className="hidden print:block print:text-center print:text-xs print:text-muted-foreground print:mt-8 print:border-t print:border-border print:pt-4">
               BettaPay Settlement Receipt · Generated on {receiptDate}
             </div>
           </div>
         </div>
-        <div className="fixed inset-0 bg-black/10 z-40 print:hidden" onClick={handleClose} />
+        <div className="fixed inset-0 bg-background/70 backdrop-blur-xs z-40 print:hidden" onClick={handleClose} />
       </>
     );
   }
@@ -415,7 +415,7 @@ export const SettlementConfirmation = ({
                   </div>
 
                   {feeSnapshot.discountAppliedUsdc > 0 && (
-                    <div className="flex justify-between items-center text-emerald-600 dark:text-emerald-400">
+                    <div className="flex justify-between items-center text-status-ok tabular-nums">
                       <span>Discount Tier ({feeSnapshot.discountTier || `${feeSnapshot.discountBps} bps`})</span>
                       <span>- <CurrencyDisplay amount={feeSnapshot.discountAppliedUsdc} /></span>
                     </div>
@@ -482,11 +482,11 @@ export const SettlementConfirmation = ({
             </div>
           </div>
 
-          <div className="flex items-start gap-3 p-3 rounded-xl border border-primary/30 bg-primary/10 dark:border-primary/30 dark:bg-primary/10">
-            <AlertTriangle className="w-4 h-4 text-primary dark:text-primary shrink-0 mt-0.5" />
+          <div className="flex items-start gap-3 p-3 rounded-xl border border-status-warn-border bg-status-warn-bg">
+            <AlertTriangle className="w-4 h-4 text-status-warn shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <p className="text-xs font-semibold text-primary dark:text-primary">This action is irreversible</p>
-              <p className="text-xs text-primary dark:text-primary mt-0.5">
+              <p className="text-xs font-semibold text-status-warn">This action is irreversible</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
                 Once confirmed, the settlement will be processed on-chain and cannot be reversed.
               </p>
             </div>
