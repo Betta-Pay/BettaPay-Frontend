@@ -29,7 +29,7 @@
 #### Heading Hierarchy
 - Landing page: h1 (headline) → h2 (features section) → h3 (feature cards)
 - Status page: h1 (System Status) → h2 (Services, Incident History, Subscribe)
-- All pages use semantic heading levels without skipping
+- Every page follows a proper heading hierarchy, with no gaps between levels.
 
 #### Form Accessibility
 - Auth layout Terms/Privacy links updated to use Next.js Link components
