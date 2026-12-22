@@ -48,29 +48,50 @@ interface TransactionCardProps {
   onClick: (tx: Transaction) => void;
 }
 
+const TX_COLUMN_WIDTHS: Record<string, string> = {
+  createdAt: 'w-[170px]',
+  payerAddress: 'w-[150px]',
+  txHash: 'w-[150px]',
+  source: 'w-[130px]',
+  amountUsdc: 'w-[130px]',
+  amountNgn: 'w-[130px]',
+  status: 'w-[120px]',
+  explorer: 'w-[72px]',
+};
+
 const TransactionCard = memo(function TransactionCard({ tx, selected, onClick }: TransactionCardProps) {
   const network = useWalletStore((s) => s.network);
   return (
     <div
       data-row-id={tx.id}
       className={cn(
-        'border border-border/50 rounded-lg p-4 space-y-3 cursor-pointer hover:bg-muted/30 transition-colors',
+        'border border-border/60 rounded-xl p-3.5 space-y-2.5 cursor-pointer bg-card hover:bg-muted/30 transition-colors',
         selected && 'ring-2 ring-primary/40 bg-muted/20',
       )}
       onClick={() => onClick(tx)}
     >
-      <div className="flex items-center justify-between">
-        <span className="text-sm text-muted-foreground">{formatDate(tx.createdAt)}</span>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-muted-foreground tabular-nums">{formatDate(tx.createdAt)}</span>
         <StatusBadge status={tx.status} />
       </div>
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-muted-foreground">Payer</span>
+      <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted/40 px-3 py-2 text-xs">
+        <div>
+          <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">USDC</span>
+          <CurrencyDisplay amount={tx.amountUsdc} currency="USDC" className="text-sm font-bold text-foreground" />
+        </div>
+        <div className="text-right">
+          <span className="block text-[10px] uppercase tracking-wider text-muted-foreground">NGN</span>
+          <CurrencyDisplay amount={tx.amountNgn} currency="NGN" showDecimals={false} className="text-sm font-semibold text-muted-foreground" />
+        </div>
+      </div>
+      <div className="space-y-1.5 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-muted-foreground">Payer</span>
           <CopyAddress address={tx.payerAddress ?? ''} />
         </div>
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-muted-foreground">Tx Hash</span>
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-muted-foreground">Tx Hash</span>
+          <div className="flex items-center gap-1.5">
             <CopyAddress address={tx.txHash ?? ''} />
             {tx.txHash && (
               <a
@@ -80,24 +101,16 @@ const TransactionCard = memo(function TransactionCard({ tx, selected, onClick }:
                 aria-label="View on Stellar Explorer"
                 onClick={(e) => e.stopPropagation()}
               >
-                <Button variant="ghost" size="icon" className="min-h-[44px] min-w-[44px] rounded-lg">
-                  <ExternalLink className="w-3.5 h-3.5 text-muted-foreground" />
+                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg">
+                  <ExternalLink className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
                 </Button>
               </a>
             )}
           </div>
         </div>
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-muted-foreground">Source</span>
-          <span className="text-sm text-muted-foreground">{tx.source ?? '—'}</span>
-        </div>
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-muted-foreground">Amount (USDC)</span>
-          <CurrencyDisplay amount={tx.amountUsdc} currency="USDC" />
-        </div>
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-muted-foreground">Amount (NGN)</span>
-          <CurrencyDisplay amount={tx.amountNgn} currency="NGN" showDecimals={false} />
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-muted-foreground">Source</span>
+          <span className="font-medium text-foreground truncate">{tx.source ?? '—'}</span>
         </div>
       </div>
     </div>
@@ -136,28 +149,28 @@ const TransactionRow = memo(function TransactionRow({
       }}
       style={{ transform: `translateY(${translateY}px)`, height: 48 }}
     >
-      <td className="text-muted-foreground whitespace-nowrap px-4 py-2 text-sm w-[180px]">
+      <td className={cn('text-muted-foreground whitespace-nowrap px-4 py-0 align-middle text-sm tabular-nums', TX_COLUMN_WIDTHS.createdAt)}>
         {formatDate(tx.createdAt)}
       </td>
-      <td className="px-4 py-2 text-sm">
+      <td className={cn('px-4 py-0 align-middle text-sm', TX_COLUMN_WIDTHS.payerAddress)}>
         <CopyAddress address={tx.payerAddress ?? ''} />
       </td>
-      <td className="px-4 py-2 text-sm">
+      <td className={cn('px-4 py-0 align-middle text-sm', TX_COLUMN_WIDTHS.txHash)}>
         <CopyAddress address={tx.txHash ?? ''} />
       </td>
-      <td className="text-muted-foreground px-4 py-2 text-sm">
+      <td className={cn('text-muted-foreground px-4 py-0 align-middle text-sm truncate', TX_COLUMN_WIDTHS.source)}>
         {tx.source ?? '—'}
       </td>
-      <td className="text-right font-medium px-4 py-2 text-sm">
+      <td className={cn('text-right font-medium px-4 py-0 align-middle text-sm tabular-nums', TX_COLUMN_WIDTHS.amountUsdc)}>
         <CurrencyDisplay amount={tx.amountUsdc} currency="USDC" />
       </td>
-      <td className="text-right text-muted-foreground px-4 py-2 text-sm">
+      <td className={cn('text-right text-muted-foreground px-4 py-0 align-middle text-sm tabular-nums', TX_COLUMN_WIDTHS.amountNgn)}>
         <CurrencyDisplay amount={tx.amountNgn} currency="NGN" showDecimals={false} />
       </td>
-      <td className="text-center px-4 py-2 text-sm">
+      <td className={cn('text-center px-4 py-0 align-middle text-sm', TX_COLUMN_WIDTHS.status)}>
         <StatusBadge status={tx.status} />
       </td>
-      <td className="w-[80px] text-center px-4 py-2 text-sm">
+      <td className={cn('text-center px-4 py-0 align-middle text-sm', TX_COLUMN_WIDTHS.explorer)}>
         {tx.txHash && (
           <a
             href={getStellarExplorerTxUrl(tx.txHash, network)}
@@ -166,8 +179,8 @@ const TransactionRow = memo(function TransactionRow({
             aria-label="View on Stellar Explorer"
             onClick={(e) => e.stopPropagation()}
           >
-            <Button variant="ghost" size="icon" className="min-h-[44px] min-w-[44px] rounded-lg">
-              <ExternalLink className="w-3.5 h-3.5 text-muted-foreground" />
+            <Button variant="ghost" size="icon" className="h-9 w-9 rounded-lg">
+              <ExternalLink className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
             </Button>
           </a>
         )}
@@ -572,7 +585,7 @@ export default function TransactionsPage() {
                   ) : (
                     <div className="rounded-md border border-border/50 overflow-hidden hidden md:block">
                       <div className="overflow-x-auto" data-testid="transactions-table-scroll-container">
-                        <div className="min-w-[800px]">
+                        <div className="min-w-[1052px]">
                           <table className="w-full border-collapse table-fixed">
                             <thead className="bg-muted/50 sticky top-0 z-10">
                               {table.getHeaderGroups().map((headerGroup) => (
@@ -596,8 +609,7 @@ export default function TransactionsPage() {
                                         data-sorted={sorted || 'none'}
                                         className={cn(
                                           'px-4 py-2 text-sm font-medium',
-                                          header.id === 'createdAt' && 'w-[180px]',
-                                          header.id === 'explorer' && 'w-[80px]',
+                                          TX_COLUMN_WIDTHS[header.id],
                                           alignRight && 'text-right',
                                           alignCenter && 'text-center',
                                           !alignRight && !alignCenter && 'text-left',
