@@ -143,5 +143,5 @@ jest.mock('@/components/ui/button', () => {
     );
   });
   Button.displayName = 'Button';
-  return { Button };
+  return { Button, buttonVariants: () => '' };
 });
