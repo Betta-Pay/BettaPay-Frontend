@@ -66,7 +66,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
 
               {error.digest && (
                 <p className="mt-4 inline-flex items-center rounded-md border border-border bg-muted/60 px-2.5 py-1 font-mono text-xs text-muted-foreground">
-                  Reference: {error.digest}
+                  {`Reference: ${error.digest}`}
                 </p>
               )}
 

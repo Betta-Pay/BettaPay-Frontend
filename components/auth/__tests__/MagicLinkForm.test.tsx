@@ -93,6 +93,11 @@ describe('MagicLinkForm', () => {
     });
     expect(screen.getByTestId('magic-link-resend-button')).toBeDisabled();
     expect(screen.getByTestId('magic-link-resend-button')).toHaveTextContent('Resend link in 60s');
+    // Flush before restoring real timers: React's scheduler runs on setTimeout
+    // here, and work left on a discarded fake timer would hang the next test.
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
   });
 
   it('returns cleanly to input state when switching email or cancelling', async () => {

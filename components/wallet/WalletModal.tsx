@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
-import { X } from "lucide-react";
-import { useWalletStore } from "@/lib/store/walletStore";
+import { useEffect, type ReactNode } from "react";
+import { AlertTriangle, QrCode, Wallet } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { useWalletStore, type WalletState } from "@/lib/store/walletStore";
 import { WalletConnectModal } from "./WalletConnectModal";
 import { WalletModalErrorBoundary } from "./WalletModalErrorBoundary";
+import { WalletModalShell } from "./WalletModalShell";
 import {
   isWalletConnectConfigured,
   normalizeWalletNetwork,
@@ -16,6 +18,119 @@ export interface WalletModalProps {
   onClose?: () => void;
   onConnectWallet?: () => void;
   onConnected?: (address: string) => void | Promise<void>;
+}
+
+type WalletConnectError = NonNullable<WalletState["connectError"]>;
+
+const ALERT_TONES = {
+  warn: {
+    panel: "border-status-warn-border bg-status-warn-bg text-status-warn",
+    solid:
+      "bg-status-warn text-status-warn-bg hover:bg-status-warn-bg hover:text-status-warn",
+    outline:
+      "border-status-warn-border bg-card text-status-warn hover:bg-status-warn-bg",
+  },
+  down: {
+    panel: "border-status-down-border bg-status-down-bg text-status-down",
+    solid:
+      "bg-status-down text-status-down-bg hover:bg-status-down-bg hover:text-status-down",
+    outline:
+      "border-status-down-border bg-card text-status-down hover:bg-status-down-bg",
+  },
+} as const;
+
+const ALERT_ACTION_CLASS =
+  "inline-flex min-h-[44px] items-center justify-center rounded-lg border border-current px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card";
+
+const PROVIDER_CLASS =
+  "flex min-h-14 w-full items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-left text-sm font-medium text-card-foreground transition-colors hover:border-input hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-50";
+
+const PROVIDER_CHIP_CLASS =
+  "shrink-0 rounded-md border border-border bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground";
+
+function describeConnectError(error: WalletConnectError): {
+  tone: keyof typeof ALERT_TONES;
+  title: string;
+  body: ReactNode;
+} {
+  switch (error.type) {
+    case "not_installed":
+      return {
+        tone: "warn",
+        title: "Freighter Not Installed",
+        body: "The Freighter browser extension was not detected. Please install Freighter or ensure it is enabled in your browser extensions.",
+      };
+    case "cancelled":
+      return {
+        tone: "down",
+        title: "Freighter Access Denied or Cancelled",
+        body: "The connection request was declined or permission was missing in Freighter. If you just enabled access in your extension popup, click retry to connect without reloading.",
+      };
+    case "network_mismatch":
+      return {
+        tone: "warn",
+        title: "Network Mismatch",
+        body: (
+          <>
+            App expects{" "}
+            <strong className="font-semibold">{error.expectedNetwork || "Testnet"}</strong>, but
+            Freighter is set to{" "}
+            <strong className="font-semibold">{error.freighterNetwork || "Mainnet"}</strong>. Please
+            switch network in your Freighter extension popup and retry.
+          </>
+        ),
+      };
+    default:
+      return {
+        tone: "down",
+        title: "Freighter Connection Error",
+        body: error.message || "An unexpected error occurred while connecting to Freighter.",
+      };
+  }
+}
+
+function ConnectErrorAlert({
+  error,
+  onRetry,
+}: {
+  error: WalletConnectError;
+  onRetry: () => void;
+}) {
+  const { tone, title, body } = describeConnectError(error);
+  const styles = ALERT_TONES[tone];
+  const needsInstall = error.type === "not_installed";
+
+  return (
+    <div
+      role="alert"
+      className={cn("space-y-2 rounded-xl border p-3.5 text-xs leading-relaxed", styles.panel)}
+    >
+      <p className="flex items-center gap-1.5 text-sm font-semibold">
+        <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+        {title}
+      </p>
+      <p className="break-words">{body}</p>
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        {needsInstall && (
+          <a
+            href="https://www.freighter.app/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={cn(ALERT_ACTION_CLASS, styles.solid)}
+          >
+            Get Freighter
+          </a>
+        )}
+        <button
+          type="button"
+          onClick={onRetry}
+          className={cn(ALERT_ACTION_CLASS, needsInstall ? styles.outline : styles.solid)}
+        >
+          Freighter updated — retry
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function WalletConnectOptions() {
@@ -43,127 +158,21 @@ function WalletConnectOptions() {
     }
   };
 
-  const renderConnectError = () => {
-    if (!connectError) return null;
-
-    const { type, message, expectedNetwork, freighterNetwork } = connectError;
-
-    if (type === 'not_installed') {
-      return (
-        <div className="p-3.5 bg-status-warn-bg border border-status-warn-border rounded-lg text-xs text-status-warn mb-3 space-y-2">
-          <div className="font-semibold text-status-warn flex items-center gap-1.5">
-            <span>Freighter Not Installed</span>
-          </div>
-          <p>
-            The Freighter browser extension was not detected. Please install Freighter or ensure it is enabled in your browser extensions.
-          </p>
-          <div className="flex items-center gap-2 pt-1">
-            <a
-              href="https://www.freighter.app/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-2.5 py-1 bg-status-warn text-status-warn-bg hover:bg-status-warn-bg hover:text-status-warn rounded text-[11px] font-medium transition-colors inline-block"
-            >
-              Get Freighter
-            </a>
-            <button
-              type="button"
-              onClick={handleFreighterClick}
-              className="px-2.5 py-1 bg-card border border-status-warn-border hover:bg-status-warn-bg text-status-warn rounded text-[11px] font-medium transition-colors"
-            >
-              Freighter updated — retry
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    if (type === 'cancelled') {
-      return (
-        <div className="p-3.5 bg-status-down-bg border border-status-down-border rounded-lg text-xs text-status-down mb-3 space-y-2">
-          <div className="font-semibold text-status-down">Freighter Access Denied or Cancelled</div>
-          <p>
-            The connection request was declined or permission was missing in Freighter. If you just enabled access in your extension popup, click retry to connect without reloading.
-          </p>
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={handleFreighterClick}
-              className="px-3 py-1.5 bg-status-down text-status-down-bg hover:bg-status-down-bg hover:text-status-down rounded text-xs font-medium transition-colors shadow-sm"
-            >
-              Freighter updated — retry
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    if (type === 'network_mismatch') {
-      return (
-        <div className="p-3.5 bg-status-warn-bg border border-status-warn-border rounded-lg text-xs text-status-warn mb-3 space-y-2">
-          <div className="font-semibold text-status-warn">Network Mismatch</div>
-          <p>
-            App expects <strong className="font-semibold">{expectedNetwork || 'Testnet'}</strong>, but Freighter is set to <strong className="font-semibold">{freighterNetwork || 'Mainnet'}</strong>. Please switch network in your Freighter extension popup and retry.
-          </p>
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={handleFreighterClick}
-              className="px-3 py-1.5 bg-status-warn text-status-warn-bg hover:bg-status-warn-bg hover:text-status-warn rounded text-xs font-medium transition-colors"
-            >
-              Freighter updated — retry
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    return (
-      <div className="p-3.5 bg-status-down-bg border border-status-down-border rounded-lg text-xs text-status-down mb-3 space-y-2">
-        <div className="font-semibold text-status-down">Freighter Connection Error</div>
-        <p>{message || 'An unexpected error occurred while connecting to Freighter.'}</p>
-        <div className="pt-1">
-          <button
-            type="button"
-            onClick={handleFreighterClick}
-            className="px-3 py-1.5 bg-status-down text-status-down-bg hover:bg-status-down-bg hover:text-status-down rounded text-xs font-medium transition-colors"
-          >
-            Freighter updated — retry
-          </button>
-        </div>
-      </div>
-    );
-  };
-
   return (
-    <div className="space-y-2">
-      {renderConnectError()}
-      <button
-        type="button"
-        onClick={handleFreighterClick}
-        className="w-full flex items-center justify-between p-3 border border-border rounded-lg bg-card hover:bg-muted transition-colors font-medium text-sm text-card-foreground"
-      >
-        <span>Freighter Wallet</span>
-        <span className="text-xs bg-secondary px-2 py-0.5 rounded text-secondary-foreground">
-          Stellar
-        </span>
+    <div className="space-y-3">
+      {connectError && <ConnectErrorAlert error={connectError} onRetry={handleFreighterClick} />}
+      <button type="button" onClick={handleFreighterClick} className={PROVIDER_CLASS}>
+        <Wallet className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="min-w-0 flex-1">Freighter Wallet</span>
+        <span className={PROVIDER_CHIP_CLASS}>Stellar</span>
       </button>
 
-      {!walletConnectConfigured && (
-        <p
-          id="walletconnect-configuration-notice"
-          role="status"
-          className="text-xs text-status-warn"
-        >
-          WalletConnect is unavailable. Set NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID to enable it.
-        </p>
-      )}
       <span
         className="block"
         title={
           walletConnectConfigured
             ? undefined
-            : 'Set NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID to enable WalletConnect.'
+            : "Set NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID to enable WalletConnect."
         }
       >
         <button
@@ -171,16 +180,24 @@ function WalletConnectOptions() {
           onClick={handleWalletConnectClick}
           disabled={!walletConnectConfigured}
           aria-describedby={
-            walletConnectConfigured ? undefined : 'walletconnect-configuration-notice'
+            walletConnectConfigured ? undefined : "walletconnect-configuration-notice"
           }
-          className="w-full flex items-center justify-between p-3 border border-border rounded-lg bg-card hover:bg-muted transition-colors font-medium text-sm text-card-foreground disabled:cursor-not-allowed disabled:opacity-50"
+          className={PROVIDER_CLASS}
         >
-          <span>WalletConnect</span>
-          <span className="text-xs bg-secondary px-2 py-0.5 rounded text-secondary-foreground">
-            Universal
-          </span>
+          <QrCode className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="min-w-0 flex-1">WalletConnect</span>
+          <span className={PROVIDER_CHIP_CLASS}>Universal</span>
         </button>
       </span>
+      {!walletConnectConfigured && (
+        <p
+          id="walletconnect-configuration-notice"
+          role="status"
+          className="break-words text-xs leading-relaxed text-status-warn"
+        >
+          WalletConnect is unavailable. Set NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID to enable it.
+        </p>
+      )}
     </div>
   );
 }
@@ -222,54 +239,26 @@ export function WalletModal({ isOpen = true, onClose, onConnected }: WalletModal
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black bg-opacity-50">
-        <div className="w-full max-w-md bg-card text-card-foreground rounded-lg shadow-xl overflow-hidden border border-border">
-          <div className="flex items-center justify-between p-4 border-b border-border">
-            <h2 className="text-lg font-semibold text-card-foreground flex items-center gap-2">
-              Connect Wallet
-            </h2>
-            <button
-              type="button"
-              onClick={handleClose}
-              className="p-1 text-muted-foreground hover:text-card-foreground rounded-full hover:bg-muted transition-colors"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
+    <WalletModalShell
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) handleClose();
+      }}
+      description="Select a secure provider endpoint to synchronize your ledger state."
+    >
+      <WalletModalErrorBoundary>
+        <WalletConnectOptions />
+      </WalletModalErrorBoundary>
 
-          <div className="p-4">
-            <p className="text-sm text-muted-foreground mb-4">
-              Select a secure provider endpoint to synchronize your ledger state.
-            </p>
-
-            <WalletModalErrorBoundary onRetry={() => {}}>
-              <WalletConnectOptions />
-            </WalletModalErrorBoundary>
-          </div>
-
-          <div className="p-4 bg-muted border-t border-border flex justify-end">
-            <button
-              type="button"
-              onClick={handleClose}
-              className="px-4 py-2 text-sm font-medium text-card-foreground hover:text-foreground"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Keep the WalletConnect chain aligned with the selected Stellar network. */}
+      {/* Nested inside the shell so Escape and focus return to this dialog, not
+          the page. Keep its chain aligned with the selected Stellar network. */}
       <WalletConnectModal
         open={walletConnectConfigured && walletModalOpen && walletConnectPending}
         onOpenChange={handleWalletConnectOpenChange}
         network={normalizeWalletNetwork(network)}
         onConnected={handleWalletConnectSession}
       />
-    </>
+    </WalletModalShell>
   );
 }

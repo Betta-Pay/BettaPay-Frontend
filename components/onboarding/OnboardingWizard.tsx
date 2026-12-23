@@ -61,10 +61,9 @@ const STEPS: Step[] = [
 export const OnboardingWizard = () => {
   const { t } = useAppTranslation();
   const [currentStep, setCurrentStep] = useState(0);
-  const { isConnected, setWalletModalOpen } = useWalletStore((s) => ({
-    isConnected: s.isConnected,
-    setWalletModalOpen: s.setWalletModalOpen,
-  }));
+  // Separate selectors: one returning a fresh object re-renders forever in zustand v5.
+  const isConnected = useWalletStore((s) => s.isConnected);
+  const setWalletModalOpen = useWalletStore((s) => s.setWalletModalOpen);
   const { isOnboarded, hydrated, markComplete } = useOnboardingStatus();
 
   const visible = hydrated && !isOnboarded;

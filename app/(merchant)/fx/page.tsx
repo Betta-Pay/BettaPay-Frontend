@@ -17,14 +17,9 @@ import {
   RefreshCcw,
   TrendingUp,
   TrendingDown,
-  Bell,
-  BellRing,
-  Trash2,
-  Plus,
   ArrowRightLeft,
   ArrowRight,
   CheckCircle2,
-  Zap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useNotify } from "@/lib/hooks/useNotify";
@@ -36,10 +31,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useRates } from "@/lib/api/hooks";
-import {
-  useRateAlertStore,
-  type RateAlertChannel,
-} from "@/lib/store/rateAlertStore";
+import { useRateAlertStore } from "@/lib/store/rateAlertStore";
+import { RateAlertsPanel } from "@/components/fx/RateAlertsPanel";
 import {
   Dialog,
   DialogContent,
@@ -48,12 +41,6 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui";
-
-const CHANNEL_LABELS: Record<RateAlertChannel, string> = {
-  in_app: "In-app",
-  email: "Email",
-  webhook: "Webhook",
-};
 
 const FxRateChart = dynamic(() => import("@/components/charts/FxRateChart"), {
   ssr: false,
@@ -153,9 +140,6 @@ export default function FxRatesPage() {
   const notify = useNotify();
   const {
     alerts,
-    addAlert,
-    toggleAlert,
-    deleteAlert,
     markAlertTriggered,
     hydrateFromServer,
     evaluate,
@@ -209,23 +193,6 @@ export default function FxRatesPage() {
   const [isExecuting, setIsExecuting] = useState(false);
   const [conversionSuccess, setConversionSuccess] = useState(false);
 
-  // Rate Alert states
-  const [newPair, setNewPair] = useState("USDC/NGN");
-  const [newCondition, setNewCondition] = useState<"above" | "below">("above");
-  const [newTarget, setNewTarget] = useState("1650");
-  const [newRecurrence, setNewRecurrence] = useState<"once" | "recurring">("once");
-  const [newChannels, setNewChannels] = useState<RateAlertChannel[]>(["in_app"]);
-
-  // Auto-Execute Trigger Feature
-  const [autoExecute, setAutoExecute] = useState(false);
-  const [autoExecuteAmount, setAutoExecuteAmount] = useState("5000");
-
-  const toggleChannel = (channel: RateAlertChannel) => {
-    setNewChannels((prev) =>
-      prev.includes(channel) ? prev.filter((c) => c !== channel) : [...prev, channel]
-    );
-  };
-
   const rawInput = parseFloat(convertAmount) || 0;
   const feePercent = 0.5;
   const feeUsdc = rawInput * (feePercent / 100);
@@ -245,40 +212,6 @@ export default function FxRatesPage() {
         `Successfully converted ${convertAmount} ${fromCurrency} to ₦${estimatedOutputNgn.toLocaleString(undefined, { maximumFractionDigits: 0 })} NGN`
       );
     }, 1000);
-  };
-
-  const handleCreateAlert = () => {
-    if (!newTarget || isNaN(Number(newTarget))) {
-      notify.error("Please enter a valid target rate");
-      return;
-    }
-    if (newChannels.length === 0) {
-      notify.error("Pick at least one delivery channel");
-      return;
-    }
-
-    addAlert({
-      pair: newPair,
-      condition: newCondition,
-      target: Number(newTarget),
-      recurrence: newRecurrence,
-      channels: newChannels,
-    });
-
-    if (autoExecute) {
-      notify.success(
-        `Alert created with Auto-Execute: Will automatically swap $${autoExecuteAmount} ${newPair.split("/")[0]} when rate ${newCondition} ₦${newTarget}`
-      );
-    } else {
-      notify.success(
-        newRecurrence === "recurring"
-          ? "Recurring rate alert created"
-          : "One-time rate alert created"
-      );
-    }
-
-    setNewTarget("");
-    setAutoExecute(false);
   };
 
   return (
@@ -548,241 +481,7 @@ export default function FxRatesPage() {
         </>
       )}
 
-      {/* 3. SET TARGET RATE ALERT & AUTO-EXECUTE TRIGGER STUDIO */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="border border-border bg-card shadow-sm rounded-2xl h-full">
-          <CardHeader>
-            <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
-              <Bell className="w-4 h-4 text-primary" /> Target Rate Alert &amp; Auto-Execute
-            </CardTitle>
-            <CardDescription>
-              Receive alerts or automatically execute conversions when your target threshold is hit.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Currency Pair</label>
-                <Select value={newPair} onValueChange={(val) => val && setNewPair(val)}>
-                  <SelectTrigger className="h-10 border-input rounded-xl bg-muted/40 text-xs font-medium">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="USDC/NGN">USDC/NGN</SelectItem>
-                    <SelectItem value="EURC/NGN">EURC/NGN</SelectItem>
-                    <SelectItem value="XLM/NGN">XLM/NGN</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Condition</label>
-                <Select
-                  value={newCondition}
-                  onValueChange={(val) => val && setNewCondition(val as "above" | "below")}
-                >
-                  <SelectTrigger className="h-10 border-input rounded-xl bg-muted/40 text-xs font-medium">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="above">Goes Above (≥)</SelectItem>
-                    <SelectItem value="below">Goes Below (≤)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground">Target Trigger Rate (₦)</label>
-              <div className="relative">
-                <Input
-                  type="number"
-                  placeholder="e.g. 1650"
-                  value={newTarget}
-                  onChange={(e) => setNewTarget(e.target.value)}
-                  className="h-10 pl-8 border-input rounded-xl bg-muted/40 font-mono text-sm font-bold"
-                />
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-semibold">
-                  ₦
-                </span>
-              </div>
-            </div>
-
-            {/* Target Rate Auto-Execute Toggle Box */}
-            <div className="p-3.5 rounded-xl border border-primary/30 bg-primary/5 space-y-3">
-              <label className="flex items-center gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={autoExecute}
-                  onChange={(e) => setAutoExecute(e.target.checked)}
-                  className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
-                />
-                <div className="min-w-0">
-                  <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                    <Zap className="w-3.5 h-3.5 text-primary" /> Auto-Execute Conversion
-                  </span>
-                  <span className="text-[11px] text-muted-foreground block">
-                    Automatically convert when rate condition is met
-                  </span>
-                </div>
-              </label>
-
-              {autoExecute && (
-                <div className="space-y-2 pt-2 border-t border-primary/20">
-                  <label className="text-xs font-semibold text-foreground">Amount to Convert (USDC)</label>
-                  <Input
-                    type="number"
-                    value={autoExecuteAmount}
-                    onChange={(e) => setAutoExecuteAmount(e.target.value)}
-                    className="h-9 border-input bg-card rounded-lg font-mono text-xs font-bold"
-                    placeholder="5000"
-                  />
-                  <p className="text-[11px] text-muted-foreground">
-                    Action: Convert ${autoExecuteAmount} USDC when rate {newCondition} ₦{newTarget || "1650"}/$
-                  </p>
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Frequency</label>
-                <Select
-                  value={newRecurrence}
-                  onValueChange={(v) => v && setNewRecurrence(v as "once" | "recurring")}
-                >
-                  <SelectTrigger className="h-10 border-input rounded-xl bg-muted/40 text-xs font-medium">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="once">One-time</SelectItem>
-                    <SelectItem value="recurring">Recurring</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-foreground">Notification Channels</label>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {(Object.keys(CHANNEL_LABELS) as RateAlertChannel[]).map((channel) => (
-                    <button
-                      key={channel}
-                      type="button"
-                      aria-pressed={newChannels.includes(channel)}
-                      onClick={() => toggleChannel(channel)}
-                      className={cn(
-                        "px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors",
-                        newChannels.includes(channel)
-                          ? "bg-primary/15 text-primary border-primary/30"
-                          : "bg-muted text-muted-foreground border-border"
-                      )}
-                    >
-                      {CHANNEL_LABELS[channel]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <Button
-              onClick={handleCreateAlert}
-              className="w-full bg-primary hover:bg-primary-hover text-primary-foreground rounded-xl h-10 font-semibold text-xs shadow-button"
-            >
-              <Plus className="w-4 h-4 mr-1.5" />
-              {autoExecute ? "Set Auto-Execute Trigger" : "Create Rate Alert"}
-            </Button>
-          </CardContent>
-        </Card>
-
-        {/* Active Alerts List */}
-        <Card className="border border-border bg-card shadow-sm rounded-2xl h-full">
-          <CardHeader>
-            <CardTitle className="text-base font-semibold text-foreground">
-              Active Monitoring Triggers
-            </CardTitle>
-            <CardDescription>Real-time alerts monitored by the Anchor engine</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {alerts.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-10 text-center">
-                <div className="w-12 h-12 bg-muted rounded-full flex items-center justify-center mb-3">
-                  <Bell className="w-6 h-6 text-muted-foreground" />
-                </div>
-                <p className="text-sm font-semibold text-foreground">No active rate alerts</p>
-                <p className="text-xs text-muted-foreground mt-1 max-w-xs">
-                  Configure alerts above to receive notifications or automate conversions on favorable rate spikes.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {alerts.map((alert) => (
-                  <div
-                    key={alert.id}
-                    className={cn(
-                      "flex items-center justify-between p-3.5 rounded-xl border transition-all",
-                      alert.triggered
-                        ? "bg-amber-500/5 border-amber-500/30"
-                        : alert.enabled
-                        ? "bg-card border-border hover:border-border/80"
-                        : "bg-muted border-transparent opacity-60"
-                    )}
-                  >
-                    <div className="flex items-center gap-3">
-                      <div
-                        className={cn(
-                          "w-9 h-9 rounded-xl flex items-center justify-center",
-                          alert.triggered
-                            ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                            : alert.enabled
-                            ? "bg-primary/10 text-primary"
-                            : "bg-muted text-muted-foreground"
-                        )}
-                      >
-                        <BellRing className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <p className="text-xs font-bold text-foreground font-mono">
-                          {alert.pair} {alert.condition} ₦{alert.target.toLocaleString()}
-                        </p>
-                        <p className="text-[10px] text-muted-foreground mt-0.5">
-                          {alert.recurrence === "recurring" ? "Recurring" : "One-time"} ·{" "}
-                          {(alert.channels ?? ["in_app"])
-                            .map((c) => CHANNEL_LABELS[c] ?? c)
-                            .join(", ")}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={alert.enabled ? "Disable alert" : "Enable alert"}
-                        className="h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground"
-                        onClick={() => toggleAlert(alert.id)}
-                      >
-                        <RefreshCcw className="w-3.5 h-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Delete alert"
-                        className="h-8 w-8 rounded-lg text-muted-foreground hover:text-destructive"
-                        onClick={() => {
-                          deleteAlert(alert.id);
-                          notify.info("Alert removed");
-                        }}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+      <RateAlertsPanel />
 
       {/* Success Dialog */}
       <Dialog open={conversionSuccess} onOpenChange={setConversionSuccess}>

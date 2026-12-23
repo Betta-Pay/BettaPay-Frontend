@@ -32,8 +32,10 @@ describe('useAppTranslation before initialisation', () => {
 
   it('returns the key for a missing translation, without throwing', () => {
     const { result } = renderHook(() => useAppTranslation());
-    expect(() => result.current.t('runtime.does.not.exist')).not.toThrow();
-    expect(result.current.t('runtime.does.not.exist')).toBe('runtime.does.not.exist');
+    // Keys are typed, so an unknown one can only reach `t` at runtime.
+    const missingKey = 'runtime.does.not.exist' as 'common.brand';
+    expect(() => result.current.t(missingKey)).not.toThrow();
+    expect(result.current.t(missingKey)).toBe('runtime.does.not.exist');
   });
 
   it('substitutes interpolation variables', () => {

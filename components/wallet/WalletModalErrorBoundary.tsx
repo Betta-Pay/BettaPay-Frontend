@@ -1,11 +1,19 @@
 "use client";
 
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { Button } from '@/components/ui';
+import { WalletModalShell } from './WalletModalShell';
 
 interface WalletModalErrorBoundaryProps {
   children: ReactNode;
   onRetry?: () => void;
   open?: boolean;
+  /**
+   * Pass this when the boundary wraps the whole modal: the error then renders
+   * in its own dialog. Without it the error card renders in place, for use
+   * inside a dialog that is already open.
+   */
   onOpenChange?: (open: boolean) => void;
 }
 
@@ -37,28 +45,58 @@ export class WalletModalErrorBoundary extends Component<
   };
 
   render() {
-    if (this.state.hasError) {
-      return (
-        <div className="wallet-error-fallback space-y-3 rounded-lg border border-red-200 bg-red-50 p-4 text-center">
-          <p className="text-sm font-medium text-red-600">
-            Failed to connect wallet or load session.
+    if (!this.state.hasError) return this.props.children;
+
+    const { open = false, onOpenChange } = this.props;
+
+    const message = (
+      <div role="alert" className="flex w-full flex-col items-center gap-3 text-center">
+        <span className="flex size-12 items-center justify-center rounded-2xl border border-status-down-border bg-status-down-bg text-status-down">
+          <AlertTriangle className="size-6" aria-hidden="true" />
+        </span>
+        <p className="text-sm font-semibold text-card-foreground">
+          Failed to connect wallet or load session.
+        </p>
+        {this.state.error?.message && (
+          <p className="max-h-24 w-full overflow-y-auto break-words rounded-lg border border-border bg-muted px-3 py-2 font-mono text-xs text-card-foreground">
+            {this.state.error.message}
           </p>
-          {this.state.error?.message && (
-            <p className="font-mono text-xs text-red-500 break-all">
-              {this.state.error.message}
-            </p>
-          )}
-          <button
-            type="button"
-            onClick={this.handleRetry}
-            className="rounded-md bg-red-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-red-700"
-          >
-            Retry Connection
-          </button>
+        )}
+      </div>
+    );
+
+    const retryButton = (
+      <Button type="button" onClick={this.handleRetry}>
+        <RefreshCw aria-hidden="true" />
+        Retry Connection
+      </Button>
+    );
+
+    if (!onOpenChange) {
+      return (
+        <div className="flex w-full flex-col items-center gap-4">
+          {message}
+          {retryButton}
         </div>
       );
     }
 
-    return this.props.children;
+    return (
+      <WalletModalShell
+        open={open}
+        onOpenChange={onOpenChange}
+        description="Something went wrong while opening the wallet options."
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Close
+            </Button>
+            {retryButton}
+          </>
+        }
+      >
+        {message}
+      </WalletModalShell>
+    );
   }
 }

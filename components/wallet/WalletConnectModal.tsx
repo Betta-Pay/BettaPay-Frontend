@@ -207,7 +207,7 @@ export function WalletConnectModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-sm">
+      <DialogContent className="bg-card text-card-foreground sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>{t('walletConnect.title')}</DialogTitle>
           <DialogDescription className="sr-only">
@@ -219,18 +219,18 @@ export function WalletConnectModal({
           {configError && (
             <div
               role="alert"
-              className="w-full rounded-lg border border-border bg-muted/50 p-4 text-sm flex items-start gap-2"
+              className="w-full flex items-start gap-2.5 rounded-xl border border-border bg-muted p-4 text-sm text-card-foreground"
             >
-              <Settings className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
-              <div>
-                <p className="font-medium">{t('walletConnect.notConfigured.title')}</p>
+              <Settings className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="font-semibold">{t('walletConnect.notConfigured.title')}</p>
                 <p className="text-muted-foreground mt-1">
                   {t('walletConnect.notConfigured.description')}
                 </p>
                 {process.env.NODE_ENV !== 'production' && (
                   <p className="text-muted-foreground mt-2 text-xs">
                     {t('walletConnect.notConfigured.developerHintPrefix')}{' '}
-                    <code className="font-mono">NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID</code>{' '}
+                    <code className="break-all font-mono text-card-foreground">NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID</code>{' '}
                     {t('walletConnect.notConfigured.developerHintSuffix')}
                   </p>
                 )}
@@ -244,8 +244,9 @@ export function WalletConnectModal({
                 {t('walletConnect.scanPrompt')}
               </p>
 
+              {/* Always white: scanners need dark modules on a light quiet zone. */}
               <div
-                className="rounded-xl border border-border bg-white p-3 shadow-sm"
+                className="max-w-full rounded-xl border border-border bg-white p-3 shadow-card"
                 role="img"
                 aria-label={t('walletConnect.qrAriaLabel')}
               >
@@ -254,24 +255,24 @@ export function WalletConnectModal({
                   size={220}
                   level="M"
                   includeMargin={false}
+                  className="h-auto max-w-full"
                 />
               </div>
 
               <Button
                 variant="outline"
-                size="sm"
-                className="w-full text-xs"
+                className="w-full"
                 onClick={copy}
                 aria-label={t('walletConnect.copyAriaLabel')}
               >
                 {copied ? (
                   <>
-                    <CheckCircle2 className="w-3.5 h-3.5 mr-1.5 text-success" />
+                    <CheckCircle2 className="text-status-ok" aria-hidden="true" />
                     {t('walletConnect.copied')}
                   </>
                 ) : (
                   <>
-                    <Copy className="w-3.5 h-3.5 mr-1.5" />
+                    <Copy aria-hidden="true" />
                     {t('walletConnect.copyUri')}
                   </>
                 )}
@@ -281,7 +282,10 @@ export function WalletConnectModal({
 
           {showSpinner && (
             <div className="flex flex-col items-center gap-3 py-6">
-              <Loader2 className="w-10 h-10 text-primary animate-spin" />
+              <Loader2
+                className="size-8 animate-spin text-primary motion-reduce:animate-none"
+                aria-hidden="true"
+              />
               <p className="text-sm text-muted-foreground text-center">
                 {status === 'reconnecting' && statusDetail
                   ? statusDetail
@@ -292,7 +296,7 @@ export function WalletConnectModal({
 
           {status === 'connected' && (
             <div className="flex flex-col items-center gap-3 py-6">
-              <CheckCircle2 className="w-10 h-10 text-success" />
+              <CheckCircle2 className="size-10 text-status-ok" aria-hidden="true" />
               <p className="text-sm font-medium text-center">
                 {t(STATUS_LABEL_KEY.connected)}
               </p>
@@ -300,23 +304,25 @@ export function WalletConnectModal({
           )}
 
           {status === 'error' && (
-            <div className="w-full rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm flex flex-col gap-3">
+            <div
+              role="alert"
+              className="flex w-full flex-col gap-3 rounded-xl border border-status-down-border bg-status-down-bg p-4 text-sm text-status-down"
+            >
               <div className="flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-destructive mt-0.5 shrink-0" />
-                <div>
-                  <p className="font-medium text-destructive">{t('walletConnect.status.error')}</p>
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="font-semibold">{t('walletConnect.status.error')}</p>
                   {errorMsg && (
-                    <p className="text-destructive/80 mt-1 break-words">{errorMsg}</p>
+                    <p className="mt-1 break-words">{errorMsg}</p>
                   )}
                 </div>
               </div>
               <Button
-                size="sm"
                 variant="outline"
-                className="w-full border-destructive/30 text-destructive hover:bg-destructive/10"
+                className="w-full border-status-down-border bg-card text-status-down hover:bg-status-down-bg hover:text-status-down"
                 onClick={startConnection}
               >
-                <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+                <RefreshCw aria-hidden="true" />
                 {t('walletConnect.tryAgain')}
               </Button>
             </div>
@@ -324,7 +330,10 @@ export function WalletConnectModal({
 
           {status === 'connecting' && uri && (
             <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+              <span
+                className="inline-block size-1.5 animate-pulse rounded-full bg-primary motion-reduce:animate-none"
+                aria-hidden="true"
+              />
               {t(STATUS_LABEL_KEY.connecting)}
             </p>
           )}

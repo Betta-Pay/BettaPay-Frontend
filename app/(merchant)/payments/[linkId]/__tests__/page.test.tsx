@@ -94,6 +94,8 @@ describe("PaymentLinkDetailPage header, status switch, and quick-copy URL bar", 
 
   it("copies the public checkout URL from the quick-copy bar", async () => {
     const user = userEvent.setup();
+    // userEvent.setup() installs its own clipboard stub, so spy on that one.
+    const writeText = jest.spyOn(navigator.clipboard, "writeText");
     render(<PaymentLinkDetailPage />);
 
     const urlBar = screen.getByTestId("quick-copy-url-bar");
@@ -102,7 +104,7 @@ describe("PaymentLinkDetailPage header, status switch, and quick-copy URL bar", 
     await user.click(screen.getByRole("button", { name: /copy url/i }));
 
     await waitFor(() => {
-      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+      expect(writeText).toHaveBeenCalledWith(
         expect.stringContaining("/pay/link_01"),
       );
     });

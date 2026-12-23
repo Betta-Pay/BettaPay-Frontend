@@ -212,7 +212,7 @@ describe('Authentication Form Validation & Accessibility Tests', () => {
 
       const nameInput = screen.getByLabelText(/Full Name/i);
       const emailInput = screen.getByLabelText(/Email address/i);
-      const passwordInput = screen.getByLabelText(/^Password/i);
+      const passwordInput = screen.getByLabelText('Password');
       const confirmPasswordInput = screen.getByLabelText(/Confirm Password/i);
 
       expect(nameInput).toHaveAttribute('name', 'name');

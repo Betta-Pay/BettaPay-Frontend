@@ -1,5 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { WalletModal } from '../WalletModal';
 import { useWalletStore } from '@/lib/store/walletStore';
 import {
@@ -70,5 +71,21 @@ describe('WalletModal WalletConnect configuration', () => {
       expect(useWalletStore.getState().walletConnectPending).toBe(true);
     });
     expect(screen.getByTestId('wallet-connect-modal')).toHaveAttribute('data-open', 'true');
+  });
+
+  it('is a labelled dialog that Escape and Cancel both close', async () => {
+    jest.mocked(isWalletConnectConfigured).mockReturnValue(true);
+    const user = userEvent.setup();
+    const onClose = jest.fn();
+
+    render(<WalletModal onClose={onClose} />);
+
+    expect(screen.getByRole('dialog', { name: 'Connect Wallet' })).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

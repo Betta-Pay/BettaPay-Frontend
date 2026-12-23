@@ -1,12 +1,19 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Mail, CheckCircle2 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle, Button, Input, Label } from "@/components/ui";
+import { announce } from "@/lib/utils/announce";
+
+const RESEND_COOLDOWN_SECONDS = 60;
+const DEFAULT_EXPIRY_SECONDS = 900;
+const EMAIL_ERROR_ID = "magic-link-email-error";
 
 type State =
   | { status: "idle" }
-  | { status: "sending"; email: string }
+  /** `resendExpiresInSeconds` is set when resending, so the sent card stays up. */
+  | { status: "sending"; email: string; resendExpiresInSeconds?: number }
   | { status: "sent"; email: string; expiresInSeconds: number; resendError?: string }
   | { status: "error"; message: string };
 
@@ -34,17 +41,42 @@ export function MagicLinkForm({
   const [open, setOpen] = useState(defaultOpen);
   const [email, setEmail] = useState("");
   const [state, setState] = useState<State>({ status: "idle" });
+  const [cooldownUntil, setCooldownUntil] = useState(0);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
-  const errorId = useId();
 
-  async function send(e?: React.FormEvent) {
-    e?.preventDefault();
-    const trimmed = email.trim();
+  useEffect(() => {
+    if (cooldownUntil <= 0) return;
+
+    const syncCooldown = () => {
+      const remaining = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
+      setCooldownSeconds(remaining);
+      if (remaining === 0) setCooldownUntil(0);
+    };
+
+    const interval = window.setInterval(syncCooldown, 1000);
+    return () => window.clearInterval(interval);
+  }, [cooldownUntil]);
+
+  async function sendLink(
+    address: string,
+    fromSentState: boolean,
+    previousExpiresInSeconds = DEFAULT_EXPIRY_SECONDS,
+  ) {
+    const trimmed = address.trim();
     if (!trimmed) {
-      setState({ status: "error", message: "Please enter your email address." });
+      const message = "Email address is required.";
+      setState({ status: "error", message });
+      inputRef.current?.focus();
+      announce(message);
       return;
     }
-    setState({ status: "sending" });
+    setState({
+      status: "sending",
+      email: trimmed,
+      resendExpiresInSeconds: fromSentState ? previousExpiresInSeconds : undefined,
+    });
     try {
       const res = await fetch("/api/auth/magic-link", {
         method: "POST",
@@ -76,7 +108,7 @@ export function MagicLinkForm({
       setState({
         status: "sent",
         email: trimmed,
-        expiresInSeconds: body.expiresInSeconds ?? 900,
+        expiresInSeconds: body.expiresInSeconds ?? DEFAULT_EXPIRY_SECONDS,
       });
       announce(`Sign-in link sent to ${trimmed}. Check your inbox.`);
     } catch {
@@ -93,6 +125,12 @@ export function MagicLinkForm({
       }
       announce(message);
     }
+  }
+
+  function handleOpen() {
+    // Commit the form first so focus moves within the same user gesture.
+    flushSync(() => setOpen(true));
+    inputRef.current?.focus();
   }
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -123,7 +161,8 @@ export function MagicLinkForm({
       <Button
         type="button"
         variant="outline"
-        onClick={() => setOpen(true)}
+        aria-expanded={false}
+        onClick={handleOpen}
         className="w-full rounded-xl"
       >
         <Mail className="size-4" aria-hidden="true" />
@@ -132,12 +171,26 @@ export function MagicLinkForm({
     );
   }
 
-  if (state.status === "sent") {
-    const minutes = Math.max(1, Math.round(state.expiresInSeconds / 60));
+  const isResending =
+    state.status === "sending" && state.resendExpiresInSeconds !== undefined;
+
+  if (state.status === "sent" || isResending) {
+    const expiresInSeconds =
+      (state.status === "sent" ? state.expiresInSeconds : state.resendExpiresInSeconds) ??
+      DEFAULT_EXPIRY_SECONDS;
+    const resendError = state.status === "sent" ? state.resendError : undefined;
+    const minutes = Math.max(1, Math.round(expiresInSeconds / 60));
     const isCooldownActive = cooldownSeconds > 0;
 
     return (
-      <Alert variant="success" role="status" aria-live="polite" className="text-left">
+      <Alert
+        variant="success"
+        role="status"
+        // The countdown would be re-read every second; announce() covers updates.
+        aria-live="off"
+        className="text-left"
+        data-testid="magic-link-sent-card"
+      >
         <CheckCircle2 aria-hidden="true" />
         <AlertTitle>Check your inbox</AlertTitle>
         <AlertDescription>
@@ -146,13 +199,37 @@ export function MagicLinkForm({
             account, a sign-in link is on its way. It expires in about {minutes} minute
             {minutes === 1 ? "" : "s"} and can only be used once.
           </p>
-          <button
-            type="button"
-            onClick={() => setState({ status: "idle" })}
-            className="mt-2.5 text-xs font-semibold underline underline-offset-4 hover:opacity-80"
-          >
-            Use a different email or resend
-          </button>
+          {resendError && (
+            <p role="alert" className="mt-2 text-xs font-medium text-destructive">
+              {resendError}
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isCooldownActive || isResending}
+              onClick={handleResend}
+              className="tabular-nums"
+              data-testid="magic-link-resend-button"
+            >
+              {isResending
+                ? "Resending…"
+                : isCooldownActive
+                  ? `Resend link in ${cooldownSeconds}s`
+                  : "Resend link"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={isResending}
+              onClick={handleUseDifferentEmail}
+            >
+              Use a different email
+            </Button>
+          </div>
         </AlertDescription>
       </Alert>
     );
@@ -162,12 +239,18 @@ export function MagicLinkForm({
   const hasError = state.status === "error";
 
   return (
-    <form onSubmit={send} noValidate className="space-y-3">
+    <form
+      onSubmit={handleSubmit}
+      noValidate
+      className="space-y-3"
+      data-testid="magic-link-input-form"
+    >
       <div className="space-y-1.5">
         <Label htmlFor={inputId} className="text-xs font-semibold text-foreground">
           Email address
         </Label>
         <Input
+          ref={inputRef}
           id={inputId}
           type="email"
           autoComplete="email"
@@ -181,13 +264,13 @@ export function MagicLinkForm({
           placeholder="you@company.com"
           leadingIcon={<Mail />}
           invalid={hasError}
-          aria-describedby={hasError ? errorId : undefined}
+          aria-describedby={hasError ? EMAIL_ERROR_ID : undefined}
           disabled={isSending}
           className="rounded-xl"
         />
       </div>
       {state.status === "error" && (
-        <p id={errorId} className="text-xs font-medium text-destructive" role="alert">
+        <p id={EMAIL_ERROR_ID} className="text-xs font-medium text-destructive" role="alert">
           {state.message}
         </p>
       )}
@@ -205,10 +288,7 @@ export function MagicLinkForm({
             type="button"
             variant="outline"
             disabled={isSending}
-            onClick={() => {
-              setOpen(false);
-              setState({ status: "idle" });
-            }}
+            onClick={handleCancel}
             className="rounded-xl"
           >
             Cancel

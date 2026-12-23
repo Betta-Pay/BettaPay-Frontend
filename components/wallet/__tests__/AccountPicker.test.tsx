@@ -65,6 +65,27 @@ describe('AccountPicker ARIA attributes', () => {
   });
 });
 
+describe('AccountPicker keyboard navigation', () => {
+  it('is a single tab stop with arrow, Home and End movement', async () => {
+    const user = userEvent.setup();
+    render(<AccountPicker />);
+    const options = screen.getAllByRole('option');
+
+    await user.tab();
+    expect(options[0]).toHaveFocus();
+
+    await user.keyboard('{ArrowDown}');
+    expect(options[1]).toHaveFocus();
+    expect(options.map((o) => o.tabIndex)).toEqual([-1, 0, -1]);
+
+    await user.keyboard('{End}{ArrowDown}');
+    expect(options[2]).toHaveFocus();
+
+    await user.keyboard('{Home}{ArrowDown}{Enter}');
+    expect(mockSelectAccount).toHaveBeenCalledWith(ACCOUNTS[1]);
+  });
+});
+
 describe('AccountPicker public key sanitization', () => {
   it('drops malformed accounts instead of rendering them', () => {
     mockWalletState.stellarAccounts = [...ACCOUNTS, '<img src=x onerror=alert(1)>'];
