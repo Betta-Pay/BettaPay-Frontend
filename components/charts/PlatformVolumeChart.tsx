@@ -4,7 +4,7 @@ import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 import { useTheme } from 'next-themes';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend } from 'recharts';
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, CartesianGrid } from 'recharts';
 import { ChartFrame } from '@/components/charts/ChartFrame';
 import { ErrorDisplay } from '@/components/shared';
 import { formatNumber } from '@/lib/utils/format';
@@ -75,7 +75,8 @@ export default function PlatformVolumeChart({ height = 300 }: { height?: number 
       </table>
 
       <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
-        <BarChart data={series} accessibilityLayer>
+        <BarChart data={series} accessibilityLayer margin={{ top: 8, right: 8, left: -8, bottom: 0 }} barGap={6}>
+          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" opacity={0.6} />
           <XAxis
             dataKey="name"
             stroke="var(--muted-foreground)"
@@ -90,35 +91,45 @@ export default function PlatformVolumeChart({ height = 300 }: { height?: number 
             fontSize={12}
             tickLine={false}
             axisLine={false}
-            tickFormatter={(value) => `$${value / 1000}k`}
+            tickFormatter={(value) => `$${formatNumber(Number(value) / 1000, undefined, { maximumFractionDigits: 1 })}k`}
             aria-label="Amount in USD"
+            width={44}
           />
           <Tooltip
+            formatter={(value, name) => [
+              `$${formatNumber(Number(value ?? 0), undefined, { maximumFractionDigits: 2 })}`,
+              String(name ?? ''),
+            ]}
             contentStyle={{
-              backgroundColor: isDark ? 'var(--card)' : 'var(--card)',
-              borderColor: isDark ? 'var(--border)' : 'var(--border)',
-              color: isDark ? 'var(--foreground)' : 'var(--foreground)',
+              backgroundColor: 'var(--popover)',
+              borderColor: 'var(--border)',
+              color: 'var(--popover-foreground)',
+              borderRadius: '0.625rem',
+              boxShadow: '0 8px 24px rgba(0,0,0,0.08)',
             }}
-            cursor={{ fill: 'var(--accent)' }}
+            cursor={{ fill: 'color-mix(in srgb, var(--primary) 8%, transparent)' }}
           />
           <Legend
             verticalAlign="top"
             align="right"
-            wrapperStyle={{ paddingBottom: '10px', fontSize: '12px' }}
+            iconType="circle"
+            wrapperStyle={{ paddingBottom: '10px', fontSize: '12px', color: 'var(--muted-foreground)' }}
           />
           <Bar
             yAxisId="left"
             dataKey="volume"
             name="Transaction Volume"
-            fill="var(--border)"
-            radius={[4, 4, 0, 0]}
+            fill={isDark ? 'color-mix(in srgb, var(--muted-foreground) 35%, transparent)' : 'color-mix(in srgb, var(--foreground) 12%, transparent)'}
+            radius={[6, 6, 0, 0]}
+            maxBarSize={28}
           />
           <Bar
             yAxisId="left"
             dataKey="fee"
             name="Platform Fee"
             fill="var(--primary)"
-            radius={[4, 4, 0, 0]}
+            radius={[6, 6, 0, 0]}
+            maxBarSize={28}
           />
         </BarChart>
       </ResponsiveContainer>
