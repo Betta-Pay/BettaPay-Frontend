@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act, within } from "@testing-library/react";
 import DevelopersPage from "../page";
 import { apiClient } from "@/lib/api/axios";
 
@@ -113,12 +113,18 @@ describe("DevelopersPage - API Key Creation (#321)", () => {
     await waitFor(() => {
       expect(screen.getByText("Save Your API Key")).toBeInTheDocument();
       expect(
-        screen.getByText("bp_test_fullsecretkey999888777"),
-      ).toBeInTheDocument();
-      expect(
         screen.getByText(/Please copy your full API key now/i),
       ).toBeInTheDocument();
     });
+
+    // The secret stays masked until it is explicitly revealed
+    expect(
+      screen.queryByText("bp_test_fullsecretkey999888777"),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reveal" }));
+    expect(
+      screen.getByText("bp_test_fullsecretkey999888777"),
+    ).toBeInTheDocument();
 
     // Verify copy button works
     const copyBtn = screen.getByRole("button", { name: /Copy Key/i });
@@ -171,7 +177,7 @@ describe("DevelopersPage - API Key Creation (#321)", () => {
 
     const { unmount } = render(<DevelopersPage />);
 
-    const copyButtons = screen.getAllByRole("button", { name: "Copy API key" });
+    const copyButtons = screen.getAllByRole("button", { name: /^Copy masked ID of/ });
     expect(copyButtons.length).toBeGreaterThan(0);
 
     await act(async () => {
@@ -203,5 +209,49 @@ describe("DevelopersPage - API Key Creation (#321)", () => {
     }).not.toThrow();
 
     jest.useRealTimers();
+  });
+
+  it("labels live and sandbox keys", () => {
+    render(<DevelopersPage />);
+    const [live, sandbox] = ["Production Key", "Sandbox Key"].map(
+      (name) => screen.getByRole("heading", { name }).closest("li")!,
+    );
+    expect(within(live).getByText("Live")).toBeInTheDocument();
+    expect(within(sandbox).getByText("Sandbox")).toBeInTheDocument();
+  });
+
+  it("only revokes a key after confirmation", async () => {
+    render(<DevelopersPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Revoke Production Key" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep key" }));
+    expect(screen.getByRole("heading", { name: "Production Key", hidden: true })).toBeInTheDocument();
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Revoke Production Key" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke key" }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("heading", { name: "Production Key", hidden: true }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("rotates by issuing a replacement and keeping the old key", async () => {
+    (apiClient.post as jest.Mock).mockResolvedValueOnce({
+      data: { id: "key_new", name: "Production Key", type: "live", key: "bp_live_aaaa" },
+    });
+    render(<DevelopersPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Rotate Production Key" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Generate replacement" }));
+
+    expect(await screen.findByText("Save Your API Key")).toBeInTheDocument();
+    expect(apiClient.post).toHaveBeenCalledWith("/api/keys", {
+      name: "Production Key",
+      type: "live",
+    });
+    expect(screen.getAllByRole("heading", { name: "Production Key", hidden: true })).toHaveLength(2);
+    expect(screen.getByText("Replaced")).toBeInTheDocument();
   });
 });

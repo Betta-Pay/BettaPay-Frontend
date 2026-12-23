@@ -48,7 +48,15 @@ const mockRevokeSession = jest.fn(async (sessionId: string) => {
 
 jest.mock('lucide-react', () => {
   const Icon = () => <svg aria-hidden="true" />;
-  return { AlertTriangle: Icon, Clock3: Icon, Laptop: Icon, MapPin: Icon, ShieldCheck: Icon };
+  return {
+    AlertTriangle: Icon,
+    ArrowLeft: Icon,
+    Clock3: Icon,
+    Laptop: Icon,
+    MapPin: Icon,
+    ShieldCheck: Icon,
+    Smartphone: Icon,
+  };
 });
 
 jest.mock('@/lib/api/hooks', () => ({
@@ -75,6 +83,10 @@ jest.mock('@/components/ui', () => {
   const Dialog = ({ open, children }: React.PropsWithChildren<{ open?: boolean }>) =>
     open ? <div role="dialog">{children}</div> : null;
   return {
+    Alert: passthrough,
+    AlertDescription: passthrough,
+    Badge: passthrough,
+    Skeleton: passthrough,
     Button,
     Card: passthrough,
     CardContent: passthrough,

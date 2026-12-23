@@ -27,7 +27,7 @@ export function CodeBlock({ code, html, language, filename, className }: CodeBlo
   return (
     <div className={cn('group relative overflow-hidden rounded-xl border border-border bg-card', className)}>
       {header ? (
-        <div className="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-2">
+        <div className="flex items-center justify-between border-b border-border bg-muted px-4 py-2">
           <span className="font-mono text-xs text-muted-foreground">{header}</span>
           <CopyButton value={code} label={`Copy ${header} snippet`} />
         </div>

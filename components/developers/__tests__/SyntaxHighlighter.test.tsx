@@ -85,8 +85,8 @@ jest.mock(
   { virtual: true },
 );
 jest.mock(
-  '@shikijs/themes/github-dark',
-  () => ({ __esModule: true, default: { name: 'github-dark' } }),
+  '@shikijs/themes/github-dark-default',
+  () => ({ __esModule: true, default: { name: 'github-dark-default' } }),
   { virtual: true },
 );
 
@@ -116,6 +116,9 @@ function loadCount(grammar: LanguageRegistration[]): number {
     (call) => call[0] === grammar,
   ).length;
 }
+
+/** Markup rendered while loading, on failure and for unknown languages. */
+const PLAIN = (code: string) => `<pre class="shiki"><code>${code}</code></pre>`;
 
 /** Flush pending microtask chains (failed-load cache cleanup, etc.). */
 const flushAsync = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -153,7 +156,11 @@ describe('SyntaxHighlighter', () => {
     expect(mockLoadLanguage).toHaveBeenCalledWith(grammars.js);
     expect(mockCodeToHtml).toHaveBeenCalledWith(
       'const x = 1;',
-      expect.objectContaining({ lang: 'js', theme: 'github-light' }),
+      expect.objectContaining({
+        lang: 'js',
+        themes: { light: 'github-light', dark: 'github-dark-default' },
+        defaultColor: false,
+      }),
     );
 
     // Re-render with different code, same language: no redundant load.
@@ -220,7 +227,7 @@ describe('SyntaxHighlighter', () => {
     });
     // Let the rejection settle and the component fall back to plain text.
     await flushAsync();
-    expect(screen.getByTestId('safe-html').innerHTML).toBe('<pre>x</pre>');
+    expect(screen.getByTestId('safe-html').innerHTML).toBe(PLAIN('x'));
     expect(mockCodeToHtml).not.toHaveBeenCalled();
     first.unmount();
 
@@ -261,7 +268,7 @@ describe('SyntaxHighlighter', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId('safe-html').innerHTML).toBe('<pre>???</pre>');
+      expect(screen.getByTestId('safe-html').innerHTML).toBe(PLAIN('???'));
     });
     // No grammar load was attempted for the unknown language.
     expect(mockLoadLanguage.mock.calls.length).toBe(before);
@@ -279,8 +286,36 @@ describe('SyntaxHighlighter', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('safe-html').innerHTML).toBe(
-        '<pre>fallback code</pre>',
+        PLAIN('fallback code'),
       );
+    });
+
+    utils.unmount();
+  });
+
+  it('escapes markup in the plain-text fallback', async () => {
+    mockCodeToHtml.mockImplementation(() => {
+      throw new Error('boom');
+    });
+
+    const utils = renderHighlighter({ code: '<?php echo 1 < 2;', language: 'php' });
+
+    await waitFor(() => expect(mockCodeToHtml).toHaveBeenCalled());
+    expect(screen.getByTestId('safe-html')).toHaveTextContent('<?php echo 1 < 2;');
+
+    utils.unmount();
+  });
+
+  it('never shows the previous snippet while the next one is loading', async () => {
+    const utils = renderHighlighter({ code: 'first', language: 'javascript' });
+    await waitFor(() => {
+      expect(screen.getByTestId('safe-html').innerHTML).toContain('first-highlighted');
+    });
+
+    utils.rerender(<SyntaxHighlighter code="second" language="python" />);
+    expect(screen.getByTestId('safe-html')).not.toHaveTextContent('first');
+    await waitFor(() => {
+      expect(screen.getByTestId('safe-html').innerHTML).toContain('second-highlighted');
     });
 
     utils.unmount();

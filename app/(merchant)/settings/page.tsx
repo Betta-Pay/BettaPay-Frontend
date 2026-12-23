@@ -1,13 +1,35 @@
 "use client";
 
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui';
-import { Button } from '@/components/ui';
-import { Input } from '@/components/ui';
-import { Label } from '@/components/ui';
-import { Toggle } from '@/components/ui';
-import { Settings, User, Bell, Shield, LogOut, Key, Globe, Percent, Plus, Trash2, RefreshCcw, Eye, EyeOff, ShieldCheck, Lock, Loader2 } from 'lucide-react';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui';
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Badge,
+  Button,
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Toggle,
+} from '@/components/ui';
+import { Bell, Eye, EyeOff, Globe, Key, Loader2, Lock, LogOut, Percent, Plus, RefreshCcw, Shield, ShieldCheck, Trash2, User } from 'lucide-react';
+import { EmptyState, PageHeader } from '@/components/shared';
 import { useAuthStore } from '@/lib/store/authStore';
 import { KybDocumentsPanel } from '@/components/kyc/KybDocumentsPanel';
 import { isSettlementConfigUnlocked } from '@/lib/kyc/status';
@@ -16,12 +38,13 @@ import { useNotify } from '@/lib/hooks/useNotify';
 import { cn } from '@/lib/utils';
 import { ROUTES } from '@/lib/navigation/routes';
 import { ProfileEditor } from '@/components/settings/ProfileEditor';
+import { SettingsField, fieldAria } from '@/components/settings/SettingsField';
+import { KeyEnvironmentBadge, environmentFromPrefix } from '@/components/developers/KeyEnvironmentBadge';
+import { RevokeKeyDialog } from '@/components/developers/RevokeKeyDialog';
 import { useMerchantProfile } from '@/lib/api/hooks';
 import { apiClient } from '@/lib/api/axios';
 import { getErrorMessage } from '@/lib/utils/apiError';
 import type { MerchantProfileFormValues } from '@/lib/utils/validation';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui';
 import { validateWebhookUrl } from '@/lib/webhooks/validateUrl';
 
 const tabs = [
@@ -41,6 +64,17 @@ const notificationOptions = [
   { id: 'fxRateChanges', label: 'FX rate changes', desc: 'Notify on significant rate movements (±5%)' },
 ];
 
+const FEE_TYPE_LABELS = {
+  percentage: 'Percentage Fee (0.5% standard)',
+  flat: 'Flat Per-Transaction Fee ($1.00 USDC)',
+};
+
+const SCOPE_LABELS = {
+  read: 'Read Only',
+  write: 'Read & Write',
+  admin: 'Full Admin',
+};
+
 function webhookUrlError(value: string): string | null {
   const result = validateWebhookUrl(value, {
     allowPrivate: process.env.NODE_ENV === 'development',
@@ -51,6 +85,12 @@ function webhookUrlError(value: string): string | null {
 export default function SettingsPage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState('profile');
+  const activeTabRef = useRef<HTMLButtonElement>(null);
+
+  // Keep the selected tab visible in the horizontally scrolling mobile bar.
+  useEffect(() => {
+    activeTabRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [activeTab]);
   const { user, logout } = useAuthStore();
   const notify = useNotify();
 
@@ -152,6 +192,8 @@ export default function SettingsPage() {
     { id: 'key_1', name: 'Production Backend', prefix: 'bp_live_', scopes: ['read', 'write'], created: '2026-06-01' },
     { id: 'key_2', name: 'Staging Integration', prefix: 'bp_test_', scopes: ['read'], created: '2026-07-10' },
   ]);
+  const [keyToRevoke, setKeyToRevoke] = useState<string | null>(null);
+  const pendingRevoke = apiKeys.find((key) => key.id === keyToRevoke);
   const [newKeyModal, setNewKeyModal] = useState(false);
   const [newKeyName, setNewKeyName] = useState('');
   const [newKeyScope, setNewKeyScope] = useState('write');
@@ -160,6 +202,12 @@ export default function SettingsPage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  // Errors stay hidden until a field is edited, so the tab does not open in red.
+  const [passwordTouched, setPasswordTouched] = useState({
+    current: false,
+    newPass: false,
+    confirm: false,
+  });
 
   // Derived live errors for immediate feedback (used for rendering)
   const passwordErrors = useMemo<{
@@ -214,6 +262,7 @@ export default function SettingsPage() {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmNewPassword('');
+      setPasswordTouched({ current: false, newPass: false, confirm: false });
     } catch (err: unknown) {
       const apiMessage =
         (err as { response?: { data?: { error?: string; message?: string } } })
@@ -363,49 +412,55 @@ export default function SettingsPage() {
     notify.success('API key created successfully');
   };
 
-  const handleRevokeKey = (id: string) => {
-    setApiKeys(apiKeys.filter(k => k.id !== id));
+  const handleRevokeKey = () => {
+    setApiKeys((prev) => prev.filter((key) => key.id !== keyToRevoke));
+    setKeyToRevoke(null);
     notify.info('API key revoked');
   };
 
   return (
     <div className="space-y-8 pb-8">
-      <div>
-        <p className="text-xs font-semibold tracking-widest text-primary uppercase mb-1">Account</p>
-        <h1 className="text-3xl font-bold text-foreground flex items-center gap-3">
-          <Settings className="w-7 h-7" /> Settings
-        </h1>
-        <p className="text-muted-foreground text-sm mt-1">Manage your account, business profile, fee rules, webhooks, and security.</p>
-      </div>
+      <PageHeader
+        eyebrow="Account"
+        title="Settings"
+        description="Manage your account, business profile, fee rules, webhooks, and security."
+      />
 
-      <div className="flex gap-6 flex-col lg:flex-row">
-        {/* Sidebar tabs */}
-        <div className="lg:w-52 flex-shrink-0">
-          <nav className="space-y-1">
-            {tabs.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                onClick={() => handleTabChange(id)}
-                className={cn(
-                  'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors text-left',
-                  activeTab === id
-                    ? 'bg-primary/10 text-primary border border-primary/30'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                )}
-              >
-                <Icon className="w-4 h-4" /> {label}
-              </button>
-            ))}
-            <div className="pt-4">
-              <button
-                onClick={handleLogout}
-                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-destructive hover:bg-destructive/10 transition-colors text-left"
-              >
-                <LogOut className="w-4 h-4" /> Log out
-              </button>
-            </div>
-          </nav>
-        </div>
+      <div className="flex flex-col gap-6 lg:flex-row">
+        {/* Section navigation: a scrollable tab bar on mobile, a sidebar on desktop */}
+        <nav
+          aria-label="Settings sections"
+          className="flex min-w-0 gap-1 overflow-x-auto border-b border-border p-1 lg:w-52 lg:shrink-0 lg:flex-col lg:self-start lg:overflow-visible lg:border-b-0 lg:p-0"
+        >
+          {tabs.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              ref={activeTab === id ? activeTabRef : undefined}
+              type="button"
+              aria-current={activeTab === id ? 'page' : undefined}
+              onClick={() => handleTabChange(id)}
+              className={cn(
+                'flex min-h-11 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg border px-3 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                activeTab === id
+                  ? 'border-primary bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] text-foreground'
+                  : 'border-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
+              )}
+            >
+              <Icon
+                className={cn('size-4', activeTab === id && 'text-amber-700 dark:text-primary')}
+                aria-hidden="true"
+              />
+              {label}
+            </button>
+          ))}
+          <Button
+            variant="ghost"
+            onClick={handleLogout}
+            className="justify-start gap-2.5 px-3 text-destructive hover:bg-status-down-bg hover:text-status-down lg:mt-4"
+          >
+            <LogOut aria-hidden="true" /> Log out
+          </Button>
+        </nav>
 
         {/* Tab content */}
         <div className="flex-1 min-w-0">
@@ -427,9 +482,9 @@ export default function SettingsPage() {
           )}
 
           {activeTab === 'fees' && !settlementConfigUnlocked && (
-            <Card className="border border-border bg-card shadow-sm">
+            <Card>
               <CardHeader>
-                <CardTitle className="text-base font-semibold text-foreground">Fee Rules Editor</CardTitle>
+                <CardTitle>Fee Rules Editor</CardTitle>
                 <CardDescription>Configure auto-deducted processing fee rules and settlement thresholds</CardDescription>
               </CardHeader>
               <CardContent>
@@ -442,7 +497,7 @@ export default function SettingsPage() {
                     <button
                       type="button"
                       onClick={() => setActiveTab('kyb')}
-                      className="font-semibold underline underline-offset-2"
+                      className="rounded-sm font-semibold underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       Go to Verification
                     </button>
@@ -453,76 +508,78 @@ export default function SettingsPage() {
           )}
 
           {activeTab === 'fees' && settlementConfigUnlocked && (
-            <Card className="border border-border bg-card shadow-sm">
+            <Card>
               <CardHeader>
-                <CardTitle className="text-base font-semibold text-foreground">Fee Rules Editor</CardTitle>
+                <CardTitle>Fee Rules Editor</CardTitle>
                 <CardDescription>Configure auto-deducted processing fee rules and settlement thresholds</CardDescription>
               </CardHeader>
               <CardContent className="space-y-5">
-                <div className="space-y-2">
-                  <Label htmlFor="fee-type" className="text-xs font-semibold text-foreground">Fee Deduction Model</Label>
-                  <Select value={feeType} disabled={isSavingFees} onValueChange={(val) => { if (val === 'percentage' || val === 'flat') { setFeeType(val); tabDirtyRef.current = true; } }}>
-                    <SelectTrigger id="fee-type" className="h-10 border-border rounded-xl">
+                <SettingsField id="fee-type" label="Fee Deduction Model">
+                  <Select
+                    items={FEE_TYPE_LABELS}
+                    value={feeType}
+                    disabled={isSavingFees}
+                    onValueChange={(val) => { if (val === 'percentage' || val === 'flat') { setFeeType(val); tabDirtyRef.current = true; } }}
+                  >
+                    <SelectTrigger id="fee-type" className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="percentage">Percentage Fee (0.5% standard)</SelectItem>
-                      <SelectItem value="flat">Flat Per-Transaction Fee ($1.00 USDC)</SelectItem>
+                      <SelectItem value="percentage">{FEE_TYPE_LABELS.percentage}</SelectItem>
+                      <SelectItem value="flat">{FEE_TYPE_LABELS.flat}</SelectItem>
                     </SelectContent>
                   </Select>
-                </div>
+                </SettingsField>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="fee-rate" className="text-xs font-semibold text-foreground">Fee Rate ({feeType === 'percentage' ? '%' : 'USDC'})</Label>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <SettingsField
+                    id="fee-rate"
+                    label={`Fee Rate (${feeType === 'percentage' ? '%' : 'USDC'})`}
+                    error={feeErrors.feeRate}
+                  >
                     <Input
+                      {...fieldAria('fee-rate', feeErrors.feeRate)}
                       type="number"
                       id="fee-rate"
                       min="0"
                       step="any"
+                      numeric
                       disabled={isSavingFees}
-                      aria-invalid={!!feeErrors.feeRate}
-                      aria-describedby={feeErrors.feeRate ? "fee-rate-error" : undefined}
                       max={feeType === 'percentage' ? 100 : undefined}
                       value={feeRate}
                       onChange={(e) => { setFeeRate(e.target.value); setFeeValidationError(null); tabDirtyRef.current = true; }}
-                      className="h-10 border-border rounded-xl"
                     />
-                    {feeErrors.feeRate && (
-                      <p id="fee-rate-error" role="alert" className="text-xs text-destructive">{feeErrors.feeRate}</p>
-                    )}
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="fee-threshold" className="text-xs font-semibold text-foreground">Min Settlement Threshold (USDC)</Label>
+                  </SettingsField>
+                  <SettingsField
+                    id="fee-threshold"
+                    label="Min Settlement Threshold (USDC)"
+                    error={feeErrors.minThreshold}
+                  >
                     <Input
+                      {...fieldAria('fee-threshold', feeErrors.minThreshold)}
                       type="number"
                       id="fee-threshold"
                       min="0"
                       step="any"
+                      numeric
                       disabled={isSavingFees}
-                      aria-invalid={!!feeErrors.minThreshold}
-                      aria-describedby={feeErrors.minThreshold ? "fee-threshold-error" : undefined}
                       value={minThreshold}
                       onChange={(e) => { setMinThreshold(e.target.value); setFeeValidationError(null); tabDirtyRef.current = true; }}
-                      className="h-10 border-border rounded-xl"
                     />
-                    {feeErrors.minThreshold && (
-                      <p id="fee-threshold-error" role="alert" className="text-xs text-destructive">{feeErrors.minThreshold}</p>
-                    )}
-                  </div>
+                  </SettingsField>
                 </div>
 
                 {feeValidationError && (
-                  <p className="text-xs text-destructive">{feeValidationError}</p>
+                  <p role="alert" className="text-xs text-destructive">{feeValidationError}</p>
                 )}
 
                 <Button
-                  className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-xl h-10 px-6"
+                  className="w-full sm:w-auto"
                   onClick={handleSaveFees}
                   disabled={isSavingFees || !user?.id || Object.keys(feeErrors).length > 0}
                   aria-busy={isSavingFees}
                 >
-                  {isSavingFees && <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden="true" />}
+                  {isSavingFees && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
                   {isSavingFees ? 'Saving...' : 'Save Fee Rules'}
                 </Button>
               </CardContent>
@@ -530,49 +587,52 @@ export default function SettingsPage() {
           )}
 
           {activeTab === 'webhooks' && (
-            <Card className="border border-border bg-card shadow-sm">
+            <Card>
               <CardHeader>
-                <CardTitle className="text-base font-semibold text-foreground">Webhook Configuration</CardTitle>
+                <CardTitle>Webhook Configuration</CardTitle>
                 <CardDescription>Manage your HTTPS notification endpoint and signing secrets</CardDescription>
               </CardHeader>
               <CardContent className="space-y-5">
-                <div className="space-y-2">
-                  <Label className="text-xs font-semibold text-foreground">Webhook Endpoint URL</Label>
+                <SettingsField
+                  id="webhook-url"
+                  label="Webhook Endpoint URL"
+                  error={webhookUrlValidationError}
+                >
                   <Input
+                    {...fieldAria('webhook-url', webhookUrlValidationError)}
+                    id="webhook-url"
+                    type="url"
                     value={webhookUrl}
                     onChange={(e) => { setWebhookUrl(e.target.value); tabDirtyRef.current = true; }}
-                    className="h-10 border-border rounded-xl font-mono text-sm"
-                    aria-invalid={Boolean(webhookUrlValidationError)}
-                    aria-describedby={webhookUrlValidationError ? 'webhook-url-error' : undefined}
+                    className="font-mono"
                   />
-                  {webhookUrlValidationError && (
-                    <p id="webhook-url-error" className="text-sm text-destructive" role="alert">
-                      {webhookUrlValidationError}
-                    </p>
-                  )}
-                </div>
+                </SettingsField>
 
-                <div className="space-y-2">
-                  <Label className="text-xs font-semibold text-foreground">Signing Secret</Label>
-                  <div className="flex items-center gap-2">
+                <SettingsField id="webhook-secret" label="Signing Secret">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Input
+                      id="webhook-secret"
                       type={showSecret ? 'text' : 'password'}
                       value={webhookSecret}
                       readOnly
-                      className="h-10 border-border rounded-xl font-mono text-sm bg-muted flex-1"
+                      className="min-w-48 flex-1 bg-muted font-mono"
                     />
-                    <Button variant="outline" size="icon" onClick={() => setShowSecret(!showSecret)}>
-                      {showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      aria-label={showSecret ? 'Hide signing secret' : 'Show signing secret'}
+                      onClick={() => setShowSecret(!showSecret)}
+                    >
+                      {showSecret ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
                     </Button>
-                    <Button variant="outline" onClick={handleRotateWebhookSecret} className="text-xs gap-1.5">
-                      <RefreshCcw className="w-3.5 h-3.5" /> Rotate Secret
+                    <Button variant="outline" onClick={handleRotateWebhookSecret}>
+                      <RefreshCcw aria-hidden="true" /> Rotate Secret
                     </Button>
                   </div>
-                </div>
+                </SettingsField>
 
-                <div className="flex items-center gap-3 pt-2">
+                <div className="flex flex-col gap-3 sm:flex-row">
                   <Button
-                    className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-xl h-10 px-6"
                     disabled={Boolean(webhookUrlValidationError)}
                     onClick={async () => {
                       if (webhookUrlValidationError) {
@@ -595,7 +655,7 @@ export default function SettingsPage() {
                   >
                     Save Webhook Config
                   </Button>
-                  <Button variant="outline" onClick={handleTestWebhook} disabled={Boolean(webhookUrlValidationError) || isTestingWebhook} className="rounded-xl h-10 px-4 text-xs font-semibold">
+                  <Button variant="outline" onClick={handleTestWebhook} disabled={Boolean(webhookUrlValidationError) || isTestingWebhook}>
                     {isTestingWebhook ? 'Testing…' : 'Test Ping Webhook'}
                   </Button>
                 </div>
@@ -604,48 +664,67 @@ export default function SettingsPage() {
           )}
 
           {activeTab === 'api-keys' && (
-            <Card className="border border-border bg-card shadow-sm">
-              <CardHeader className="flex flex-row items-center justify-between">
-                <div>
-                  <CardTitle className="text-base font-semibold text-foreground">API Keys Management</CardTitle>
-                  <CardDescription>Create, scope, and revoke API access keys</CardDescription>
-                </div>
-                <Button onClick={() => setNewKeyModal(true)} className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold rounded-xl h-9 px-3">
-                  <Plus className="w-3.5 h-3.5 mr-1" /> Create API Key
-                </Button>
+            <Card>
+              <CardHeader>
+                <CardTitle>API Keys Management</CardTitle>
+                <CardDescription>Create, scope, and revoke API access keys</CardDescription>
+                <CardAction>
+                  <Button size="sm" onClick={() => setNewKeyModal(true)}>
+                    <Plus aria-hidden="true" /> Create API Key
+                  </Button>
+                </CardAction>
               </CardHeader>
-              <CardContent className="space-y-3">
-                {apiKeys.map((key) => (
-                  <div key={key.id} className="flex items-center justify-between p-4 rounded-xl border border-border">
-                    <div>
-                      <p className="font-bold text-sm text-foreground">{key.name}</p>
-                      <p className="font-mono text-xs text-muted-foreground mt-0.5">{key.prefix}••••••••••••••••</p>
-                      <div className="flex items-center gap-1.5 mt-2">
-                        {key.scopes.map((scope) => (
-                          <span key={scope} className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-primary/10 text-primary uppercase font-bold">
-                            {scope}
-                          </span>
-                        ))}
-                        <span className="text-xs text-muted-foreground ml-2">Created {key.created}</span>
-                      </div>
-                    </div>
-                    <Button variant="ghost" size="icon" onClick={() => handleRevokeKey(key.id)} className="text-muted-foreground hover:text-destructive">
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
-                ))}
+              <CardContent>
+                {apiKeys.length === 0 ? (
+                  <EmptyState
+                    compact
+                    icon={Key}
+                    title="No API keys"
+                    description="Create a key to connect your backend."
+                  />
+                ) : (
+                  <ul className="space-y-3">
+                    {apiKeys.map((key) => (
+                      <li key={key.id} className="flex items-start justify-between gap-3 rounded-xl border border-border p-4">
+                        <div className="min-w-0 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="break-words text-sm font-semibold text-foreground">{key.name}</p>
+                            <KeyEnvironmentBadge environment={environmentFromPrefix(key.prefix)} />
+                          </div>
+                          <p className="break-all font-mono text-xs text-muted-foreground">{key.prefix}••••••••••••••••</p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {key.scopes.map((scope) => (
+                              <Badge key={scope} variant="neutral">{scope}</Badge>
+                            ))}
+                            <span className="text-xs text-muted-foreground">Created {key.created}</span>
+                          </div>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Revoke ${key.name}`}
+                          onClick={() => setKeyToRevoke(key.id)}
+                          className="text-muted-foreground hover:text-destructive"
+                        >
+                          <Trash2 aria-hidden="true" />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </CardContent>
             </Card>
           )}
 
           {activeTab === 'notifications' && (
-            <Card className="border border-border bg-card shadow-sm">
+            <Card>
               <CardHeader>
-                <CardTitle className="text-base font-semibold text-foreground">Notification Preferences</CardTitle>
+                <CardTitle>Notification Preferences</CardTitle>
+                <CardDescription>Choose which events send you a notification</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
+              <CardContent className="space-y-3">
                 {notificationOptions.map(({ id, label, desc }) => (
-                  <div key={id} className="flex items-center justify-between gap-4 p-4 rounded-xl border border-border hover:bg-muted/50 transition-colors">
+                  <div key={id} className="flex items-center justify-between gap-4 p-4 rounded-xl border border-border">
                     <div>
                       <p className="text-sm font-semibold text-foreground">{label}</p>
                       <p className="text-xs text-muted-foreground">{desc}</p>
@@ -662,60 +741,69 @@ export default function SettingsPage() {
           )}
 
           {activeTab === 'security' && (
-            <Card className="border border-border bg-card shadow-sm">
+            <Card>
               <CardHeader>
-                <CardTitle className="text-base font-semibold text-foreground">Security</CardTitle>
+                <CardTitle>Security</CardTitle>
                 <CardDescription>Update your account password. Passwords must be at least 8 characters long and include an uppercase letter and a number.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-5">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Current Password</Label>
+                <SettingsField
+                  id="current-password"
+                  label="Current Password"
+                  error={passwordTouched.current ? passwordErrors.current : undefined}
+                >
                   <Input
+                    {...fieldAria('current-password', passwordTouched.current ? passwordErrors.current : undefined)}
+                    id="current-password"
                     value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    onChange={(e) => { setCurrentPassword(e.target.value); setPasswordTouched((prev) => ({ ...prev, current: true })); }}
                     type="password"
+                    autoComplete="current-password"
                     placeholder="••••••••"
-                    className="h-10 border-border rounded-xl bg-card text-sm"
                   />
-                  {passwordErrors.current && <p className="text-xs text-destructive mt-1">{passwordErrors.current}</p>}
-                </div>
+                </SettingsField>
 
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">New Password</Label>
+                <SettingsField
+                  id="new-password"
+                  label="New Password"
+                  error={passwordTouched.newPass ? passwordErrors.newPass : undefined}
+                  hint="Must be at least 8 characters with 1 uppercase letter and 1 number"
+                >
                   <Input
+                    {...fieldAria('new-password', passwordTouched.newPass ? passwordErrors.newPass : undefined)}
+                    id="new-password"
                     value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
+                    onChange={(e) => { setNewPassword(e.target.value); setPasswordTouched((prev) => ({ ...prev, newPass: true })); }}
                     type="password"
+                    autoComplete="new-password"
                     placeholder="••••••••"
-                    className="h-10 border-border rounded-xl bg-card text-sm"
                   />
-                  {passwordErrors.newPass ? (
-                    <p className="text-xs text-destructive mt-1 font-medium">{passwordErrors.newPass}</p>
-                  ) : (
-                    <p className="text-xs text-muted-foreground mt-1">Must be at least 8 characters with 1 uppercase letter and 1 number</p>
-                  )}
-                </div>
+                </SettingsField>
 
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Confirm New Password</Label>
+                <SettingsField
+                  id="confirm-password"
+                  label="Confirm New Password"
+                  error={passwordTouched.confirm ? passwordErrors.confirm : undefined}
+                >
                   <Input
+                    {...fieldAria('confirm-password', passwordTouched.confirm ? passwordErrors.confirm : undefined)}
+                    id="confirm-password"
                     value={confirmNewPassword}
-                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    onChange={(e) => { setConfirmNewPassword(e.target.value); setPasswordTouched((prev) => ({ ...prev, confirm: true })); }}
                     type="password"
+                    autoComplete="new-password"
                     placeholder="••••••••"
-                    className="h-10 border-border rounded-xl bg-card text-sm"
                   />
-                  {passwordErrors.confirm && <p className="text-xs text-destructive mt-1">{passwordErrors.confirm}</p>}
-                </div>
+                </SettingsField>
 
                 <Button
                   disabled={!isPasswordValid || isSubmitting}
-                  className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-xl h-10 px-6 text-sm disabled:opacity-50"
+                  className="w-full sm:w-auto"
                   onClick={handlePasswordChange}
                 >
                   Update Password
                 </Button>
-                <div className="flex items-center justify-between gap-4 border-t border-border pt-5">
+                <div className="flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <p className="text-sm font-semibold text-foreground">Active sessions</p>
                     <p className="text-xs text-muted-foreground">Review signed-in devices and revoke access.</p>
@@ -732,26 +820,26 @@ export default function SettingsPage() {
 
       {/* Create Key Modal */}
       <Dialog open={newKeyModal} onOpenChange={setNewKeyModal}>
-        <DialogContent className="sm:max-w-[400px]">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Create New API Key</DialogTitle>
             <DialogDescription>Assign a friendly label and choose access scopes.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-2">
-              <Label>Key Name</Label>
-              <Input placeholder="e.g. Mobile App Backend" value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)} />
+              <Label htmlFor="settings-key-name">Key Name</Label>
+              <Input id="settings-key-name" placeholder="e.g. Mobile App Backend" value={newKeyName} onChange={(e) => setNewKeyName(e.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label>Access Scope</Label>
-              <Select value={newKeyScope} onValueChange={(val) => val && setNewKeyScope(val)}>
-                <SelectTrigger>
+              <Label htmlFor="settings-key-scope">Access Scope</Label>
+              <Select items={SCOPE_LABELS} value={newKeyScope} onValueChange={(val) => val && setNewKeyScope(val)}>
+                <SelectTrigger id="settings-key-scope" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="read">Read Only</SelectItem>
-                  <SelectItem value="write">Read & Write</SelectItem>
-                  <SelectItem value="admin">Full Admin</SelectItem>
+                  <SelectItem value="read">{SCOPE_LABELS.read}</SelectItem>
+                  <SelectItem value="write">{SCOPE_LABELS.write}</SelectItem>
+                  <SelectItem value="admin">{SCOPE_LABELS.admin}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -762,6 +850,15 @@ export default function SettingsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <RevokeKeyDialog
+        apiKey={pendingRevoke ? {
+          name: pendingRevoke.name,
+          environment: environmentFromPrefix(pendingRevoke.prefix),
+        } : null}
+        onCancel={() => setKeyToRevoke(null)}
+        onConfirm={handleRevokeKey}
+      />
     </div>
   );
 }

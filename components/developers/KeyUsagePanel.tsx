@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, RefreshCcw } from "lucide-react";
-import { Button } from "@/components/ui";
+import { RefreshCcw } from "lucide-react";
+import { Button, Skeleton } from "@/components/ui";
 import { formatDistanceToNowStrict } from "date-fns";
+import { UsageMeter, readNumericHeader } from "./UsageMeter";
 
 interface KeyUsageStatus {
   limit: number;
@@ -60,9 +61,9 @@ export function KeyUsagePanel({ keyId }: { keyId: string }) {
       });
       if (!res.ok) {
         // try headers fallback
-        const limit = Number(res.headers.get("X-RateLimit-Limit"));
-        const remaining = Number(res.headers.get("X-RateLimit-Remaining"));
-        const resetAt = Number(res.headers.get("X-RateLimit-Reset"));
+        const limit = readNumericHeader(res.headers, "X-RateLimit-Limit");
+        const remaining = readNumericHeader(res.headers, "X-RateLimit-Remaining");
+        const resetAt = readNumericHeader(res.headers, "X-RateLimit-Reset");
         const unit = res.headers.get("X-RateLimit-Unit") || undefined;
         if (
           Number.isFinite(limit) &&
@@ -81,13 +82,13 @@ export function KeyUsagePanel({ keyId }: { keyId: string }) {
           (typeof json.limit === "number" || typeof json.remaining === "number")
         ) {
           const limit = Number(
-            json.limit ?? res.headers.get("X-RateLimit-Limit"),
+            json.limit ?? readNumericHeader(res.headers, "X-RateLimit-Limit"),
           );
           const remaining = Number(
-            json.remaining ?? res.headers.get("X-RateLimit-Remaining"),
+            json.remaining ?? readNumericHeader(res.headers, "X-RateLimit-Remaining"),
           );
           const resetAt = Number(
-            json.resetAt ?? json.reset ?? res.headers.get("X-RateLimit-Reset"),
+            json.resetAt ?? json.reset ?? readNumericHeader(res.headers, "X-RateLimit-Reset"),
           );
           const unit =
             json.unit ?? res.headers.get("X-RateLimit-Unit") ?? undefined;
@@ -130,16 +131,6 @@ export function KeyUsagePanel({ keyId }: { keyId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);
 
-  const usagePct = useMemo(() => {
-    if (!status || status.limit <= 0) return 0;
-    return Math.min(
-      100,
-      Math.max(0, ((status.limit - status.remaining) / status.limit) * 100),
-    );
-  }, [status]);
-
-  const showWarning = usagePct >= 80;
-
   // small sparkline path generator
   const sparklinePath = useMemo(() => {
     if (!history.length) return null;
@@ -159,98 +150,72 @@ export function KeyUsagePanel({ keyId }: { keyId: string }) {
   }, [history]);
 
   return (
-    <div className="w-full max-w-md">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="text-sm font-medium">Usage</p>
-          <p className="text-xs text-muted-foreground">
-            Key usage for current window
-            {status?.unit ? ` • ${status.unit}` : ""}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => void loadStatus()}
-            disabled={isLoading}
-            aria-label="Refresh key usage"
-          >
-            <RefreshCcw
-              className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`}
-            />
-          </Button>
-        </div>
+    <div className="min-w-0 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          Usage this window{status?.unit ? ` (${status.unit})` : ""}
+        </p>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          onClick={() => void loadStatus()}
+          disabled={isLoading}
+          aria-label="Refresh key usage"
+        >
+          <RefreshCcw
+            className={isLoading ? "animate-spin motion-reduce:animate-none" : undefined}
+            aria-hidden="true"
+          />
+        </Button>
       </div>
 
       {error ? (
-        <p className="text-xs text-destructive mt-2">{error}</p>
+        <p role="status" className="text-xs text-muted-foreground">{error}</p>
       ) : status ? (
-        <div className="space-y-2 mt-2">
-          <div className="flex items-baseline justify-between">
-            <p className="text-lg font-semibold tabular-nums">
-              {status.remaining.toLocaleString()}
-            </p>
+        <>
+          <div className="flex items-end justify-between gap-3">
             <p className="text-xs text-muted-foreground">
-              of {status.limit.toLocaleString()} {status.unit ?? ""}
+              <span className="text-lg font-semibold tabular-nums text-foreground">
+                {status.remaining.toLocaleString()}
+              </span>{" "}
+              of {status.limit.toLocaleString()} left
             </p>
-          </div>
-
-          <div
-            className="h-2.5 overflow-hidden rounded-full bg-muted"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(usagePct)}
-          >
-            <div
-              className={`${showWarning ? "bg-warning" : "bg-primary"} h-full rounded-full transition-all`}
-              style={{ width: `${usagePct}%` }}
-            />
-          </div>
-
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-muted-foreground">
-              {Math.round(usagePct)}% used
-            </span>
-            {showWarning && (
-              <span className="flex items-center gap-1 font-medium text-warning">
-                <AlertTriangle className="w-3.5 h-3.5" /> Approaching limit
-              </span>
+            {history.length > 1 && sparklinePath && (
+              <svg
+                className="h-7 w-24 text-muted-foreground"
+                viewBox="0 0 120 28"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <polyline
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  points={sparklinePath}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
             )}
           </div>
-
-          {sparklinePath && (
-            <svg
-              className="w-full mt-1"
-              width="120"
-              height="28"
-              viewBox="0 0 120 28"
-              preserveAspectRatio="none"
-              aria-hidden
-            >
-              <polyline
-                fill="none"
-                stroke="#CBD5E1"
-                strokeWidth={2}
-                points={sparklinePath}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+          <UsageMeter
+            limit={status.limit}
+            remaining={status.remaining}
+            label="Key usage"
+            warningText="Approaching limit"
+          />
+          {status.resetAt > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Resets{" "}
+              {formatDistanceToNowStrict(new Date(status.resetAt * 1000), { addSuffix: true })}
+            </p>
           )}
-
-          <div className="text-xs text-muted-foreground">
-            Resets{" "}
-            {status.resetAt
-              ? formatDistanceToNowStrict(new Date(status.resetAt * 1000), {
-                  addSuffix: true,
-                })
-              : "—"}
-          </div>
-        </div>
+        </>
       ) : (
-        <p className="text-xs text-muted-foreground mt-2">Loading…</p>
+        <div role="status" aria-label="Loading key usage" className="space-y-2">
+          <Skeleton className="h-5 w-20" />
+          <Skeleton className="h-2 w-full" />
+        </div>
       )}
     </div>
   );

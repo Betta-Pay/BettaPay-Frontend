@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import AdminAnchorsPage from "../page";
@@ -113,5 +113,48 @@ describe("AdminAnchorsPage mutations (issue #1122)", () => {
         description: "Anchor code already exists",
       }),
     );
+  });
+});
+
+describe("AdminAnchorsPage health matrix (issue #1296)", () => {
+  const health = (status: string, latencyMs: number | null) => ({
+    anchorId: status,
+    status,
+    latencyMs,
+    checkedAt: "2026-01-01T00:00:00.000Z",
+  });
+
+  it("labels every health state and summarises the KPIs", async () => {
+    api.get.mockResolvedValue({
+      data: {
+        data: [
+          { ...anchor, id: "1", name: "A", health: health("healthy", 120) },
+          { ...anchor, id: "2", name: "B", health: health("degraded", 900) },
+          { ...anchor, id: "3", name: "C", health: health("unreachable", null) },
+          { ...anchor, id: "4", name: "D", health: null },
+        ],
+      },
+    });
+    renderPage();
+    const table = within(await screen.findByRole("table"));
+    for (const label of ["Healthy", "Degraded", "Unreachable", "Unchecked", "120ms"]) {
+      expect(table.getByText(label)).toBeInTheDocument();
+    }
+    expect(screen.getByText("3 need attention")).toBeInTheDocument();
+  });
+
+  it("renders a dash, not an escape sequence, when there are no settlements", async () => {
+    renderPage();
+    const table = within(await screen.findByRole("table"));
+    expect(table.getAllByText("—")).toHaveLength(2);
+    expect(table.queryByText(/u2014/)).not.toBeInTheDocument();
+  });
+
+  it("toggling an anchor does not open its details", async () => {
+    api.patch.mockResolvedValue({ data: {} });
+    renderPage();
+    await userEvent.click(await screen.findByLabelText("Enable/disable Cowry"));
+    await waitFor(() => expect(api.patch).toHaveBeenCalled());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
