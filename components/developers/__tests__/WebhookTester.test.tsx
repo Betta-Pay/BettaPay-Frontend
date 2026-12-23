@@ -94,4 +94,37 @@ describe("WebhookTester", () => {
 
     expect(mockNotifyError).toHaveBeenCalledWith(expect.stringContaining("Failed to fetch"));
   });
+
+  it("sends the edited payload", async () => {
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      status: 204,
+      headers: new Headers(),
+      text: jest.fn().mockResolvedValueOnce(""),
+    });
+    render(<WebhookTester initialEndpointUrl="https://example.com/webhook" />);
+
+    fireEvent.change(screen.getByLabelText("Payload"), { target: { value: '{ "id": "evt_custom" }' } });
+    fireEvent.click(screen.getByRole("button", { name: /Send Test Event/i }));
+
+    // Any 2xx counts as delivered, not only 200.
+    const result = await screen.findByRole("status");
+    expect(result).toHaveTextContent("Response: 204");
+    expect(result).toHaveTextContent("Delivered");
+    expect(result).toHaveTextContent("Empty body");
+    const [, options] = (global.fetch as jest.Mock).mock.calls[0];
+    expect(options.body).toBe('{"id":"evt_custom"}');
+    expect(options.headers["X-BettaPay-Event-Id"]).toBe("evt_custom");
+  });
+
+  it("blocks sending while the payload is not valid JSON, and can reset it", () => {
+    render(<WebhookTester />);
+
+    fireEvent.change(screen.getByLabelText("Payload"), { target: { value: "{ nope" } });
+    expect(screen.getByText("Invalid JSON")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Send Test Event/i })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(screen.getByText("Valid JSON")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Send Test Event/i })).toBeEnabled();
+  });
 });
