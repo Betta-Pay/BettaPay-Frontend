@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Check } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check } from "lucide-react";
 import {
   Alert,
   AlertDescription,
+  AlertTitle,
   Button,
   Dialog,
   DialogContent,
@@ -20,10 +21,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 import { cn } from "@/lib/utils";
 import { formatMoney } from "@/lib/batches/derive";
-import type { BatchDetail, BatchSettlement, BatchStatus } from "@/lib/batches/types";
-import { BatchStatusBadge, ItemStatusBadge } from "./BatchStatusBadge";
+import type { BatchDetail, BatchSettlement, BatchStatus, SettlementStatus } from "@/lib/batches/types";
+import { BatchStatusBadge } from "./BatchStatusBadge";
 
 async function fetchDetail(id: string): Promise<BatchDetail> {
   const res = await fetch(`/api/admin/batches/${encodeURIComponent(id)}`, { cache: "no-store" });
@@ -32,6 +34,7 @@ async function fetchDetail(id: string): Promise<BatchDetail> {
 }
 
 const STEPS = ["Created", "Processing", "Completed"] as const;
+const COMPOSITION_STATUSES: SettlementStatus[] = ["completed", "processing", "pending", "failed"];
 
 /** Which step is current, taken from the derived (real) batch status. */
 function stepIndex(status: BatchStatus): number {
@@ -45,7 +48,7 @@ function Stepper({ status }: { status: BatchStatus }) {
   const finalLabel =
     status === "failed" ? "Failed" : status === "completed_with_failures" ? "Completed with failures" : "Completed";
   return (
-    <ol className="flex items-center gap-2" aria-label="Batch progress">
+    <ol className="flex flex-wrap items-center gap-2" aria-label="Batch progress">
       {STEPS.map((label, i) => {
         const done = i < current || (i === 2 && current === 2);
         const active = i === current && !done;
@@ -57,7 +60,7 @@ function Stepper({ status }: { status: BatchStatus }) {
           >
             <span
               className={cn(
-                "flex h-6 w-6 items-center justify-center rounded-full border text-xs",
+                "flex h-6 w-6 items-center justify-center rounded-full border text-xs tabular-nums",
                 done && "border-primary bg-primary text-primary-foreground",
                 active && "border-primary text-primary",
                 !done && !active && "border-border text-muted-foreground",
@@ -87,14 +90,14 @@ function Chain({ chain, byId }: { chain: string[]; byId: Map<string, BatchSettle
             <span
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-md border px-2 py-1",
-                superseded ? "border-dashed bg-muted/50 text-muted-foreground" : "border-border",
+                superseded ? "border-dashed bg-muted/50 text-muted-foreground" : "border-border bg-background",
               )}
             >
               <span className="font-mono">{id}</span>
-              {row && <ItemStatusBadge status={row.status} />}
+              {row && <StatusBadge status={row.status} />}
               {superseded && <span className="font-medium">superseded</span>}
               {i === 0 && chain.length > 1 && <span className="font-medium">original</span>}
-              {i > 0 && <span className="font-medium">retry {i}</span>}
+              {i > 0 && <span className="font-medium tabular-nums">retry {i}</span>}
             </span>
             {i < chain.length - 1 && <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />}
           </li>
@@ -109,10 +112,14 @@ export function BatchDetailDialog({ batchId, onClose }: { batchId: string; onClo
   const d = q.data;
   const byId = new Map((d?.members ?? []).map((m) => [m.id, m as BatchSettlement]));
   const retried = (d?.chains ?? []).filter((c) => c.length > 1);
+  const failedHeads = (d?.chains ?? [])
+    .map((c) => c[c.length - 1])
+    .filter((head): head is BatchSettlement => Boolean(head && head.status === "failed"));
+  const hasFailures = Boolean(d && (d.status === "failed" || d.status === "completed_with_failures" || d.counts.failed > 0));
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-3xl max-h-[85vh] overflow-y-auto">
+      <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-3xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             Batch <span className="font-mono">{batchId}</span>
@@ -132,6 +139,8 @@ export function BatchDetailDialog({ batchId, onClose }: { batchId: string; onClo
 
         {q.isError && (
           <Alert variant="destructive">
+            <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+            <AlertTitle>Couldn&apos;t load batch</AlertTitle>
             <AlertDescription>
               <p>{(q.error as Error).message}</p>
               <Button variant="outline" size="sm" className="mt-2" onClick={() => void q.refetch()}>
@@ -148,19 +157,72 @@ export function BatchDetailDialog({ batchId, onClose }: { batchId: string; onClo
               <BatchStatusBadge status={d.status} />
             </div>
 
-            <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-              {[
-                ["Asset", d.asset],
-                ["Gross", formatMoney(d.totalGross)],
-                ["Fees", formatMoney(d.totalFees)],
-                ["Net", formatMoney(d.totalNet)],
-              ].map(([k, v]) => (
-                <div key={k}>
-                  <dt className="text-xs text-muted-foreground">{k}</dt>
-                  <dd className="font-medium tabular-nums">{v}</dd>
-                </div>
-              ))}
-            </dl>
+            {hasFailures && (
+              <Alert variant="destructive" data-testid="batch-failure-callout">
+                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                <AlertTitle>
+                  {d.status === "failed" ? "Batch failed" : "Batch has failed settlements"}
+                </AlertTitle>
+                <AlertDescription className="space-y-2">
+                  <p className="tabular-nums">
+                    {d.counts.failed} of {d.chains.length} settlement{" "}
+                    {d.chains.length === 1 ? "chain" : "chains"} ended in a failed state.
+                  </p>
+                  {failedHeads.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="font-medium">Failed:</span>
+                      {failedHeads.map((head) => (
+                        <Link
+                          key={head.id}
+                          href={`/admin/transactions?settlement=${encodeURIComponent(head.id)}`}
+                          className="rounded border border-destructive/40 bg-background/80 px-1.5 py-0.5 font-mono underline-offset-2 hover:underline"
+                        >
+                          {head.id}
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
+
+            <section aria-labelledby="batch-composition" className="space-y-3" data-testid="composition-summary">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 id="batch-composition" className="text-sm font-semibold">
+                  Composition summary
+                </h3>
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  {d.chains.length} {d.chains.length === 1 ? "settlement" : "settlements"} · {d.memberCount}{" "}
+                  {d.memberCount === 1 ? "attempt" : "attempts"} · {retried.length} retried
+                </p>
+              </div>
+
+              <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/20 p-3 text-sm sm:grid-cols-4">
+                {[
+                  ["Asset", d.asset],
+                  ["Gross", `${formatMoney(d.totalGross)} ${d.asset}`],
+                  ["Fees", `${formatMoney(d.totalFees)} ${d.asset}`],
+                  ["Net", `${formatMoney(d.totalNet)} ${d.asset}`],
+                ].map(([k, v]) => (
+                  <div key={k}>
+                    <dt className="text-xs text-muted-foreground">{k}</dt>
+                    <dd className="font-semibold tabular-nums">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {COMPOSITION_STATUSES.map((status) => (
+                  <div
+                    key={status}
+                    className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+                  >
+                    <StatusBadge status={status} />
+                    <span className="font-semibold tabular-nums">{d.counts[status]}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
 
             <section aria-labelledby="batch-timeline">
               <h3 id="batch-timeline" className="mb-2 text-sm font-semibold">
@@ -170,7 +232,7 @@ export function BatchDetailDialog({ batchId, onClose }: { batchId: string; onClo
                 {d.timeline.map((e) => (
                   <li key={e.key} className="text-sm">
                     <span className="font-medium">{e.label}</span>{" "}
-                    <time dateTime={e.at} className="text-muted-foreground">
+                    <time dateTime={e.at} className="text-muted-foreground tabular-nums">
                       {new Date(e.at).toLocaleString()}
                     </time>
                   </li>
@@ -181,12 +243,49 @@ export function BatchDetailDialog({ batchId, onClose }: { batchId: string; onClo
             {retried.length > 0 && (
               <section aria-labelledby="batch-retries" data-testid="retry-chains">
                 <h3 id="batch-retries" className="mb-2 text-sm font-semibold">
-                  Retry chains
+                  Retry chains ({retried.length})
                 </h3>
-                <div className="space-y-2">
-                  {retried.map((c) => (
-                    <Chain key={c[0].id} chain={c.map((x) => x.id)} byId={byId} />
-                  ))}
+                <div className="overflow-x-auto rounded-lg border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Original</TableHead>
+                        <TableHead className="text-right">Attempts</TableHead>
+                        <TableHead>Chain</TableHead>
+                        <TableHead className="text-right">Latest net</TableHead>
+                        <TableHead>Latest status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {retried.map((c) => {
+                        const original = c[0];
+                        const latest = c[c.length - 1];
+                        return (
+                          <TableRow
+                            key={original.id}
+                            className={cn(latest.status === "failed" && "bg-destructive/5")}
+                          >
+                            <TableCell className="align-top">
+                              <span className="font-mono text-xs">{original.id}</span>
+                              <div className="text-xs text-muted-foreground">{original.merchantId}</div>
+                            </TableCell>
+                            <TableCell className="text-right align-top text-xs font-medium tabular-nums">
+                              {c.length}
+                            </TableCell>
+                            <TableCell className="align-top">
+                              <Chain chain={c.map((x) => x.id)} byId={byId} />
+                            </TableCell>
+                            <TableCell className="text-right align-top text-xs font-medium tabular-nums">
+                              {formatMoney(latest.netAmount)} {latest.asset}
+                            </TableCell>
+                            <TableCell className="align-top">
+                              <StatusBadge status={latest.status} />
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
                 </div>
               </section>
             )}
@@ -201,14 +300,22 @@ export function BatchDetailDialog({ batchId, onClose }: { batchId: string; onClo
                     <TableRow>
                       <TableHead>Settlement</TableHead>
                       <TableHead>Merchant</TableHead>
-                      <TableHead>Net</TableHead>
+                      <TableHead className="text-right">Gross</TableHead>
+                      <TableHead className="text-right">Fee</TableHead>
+                      <TableHead className="text-right">Net</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Retry</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {d.members.map((m) => (
-                      <TableRow key={m.id} className={cn(m.superseded && "bg-muted/40")}>
+                      <TableRow
+                        key={m.id}
+                        className={cn(
+                          m.superseded && "bg-muted/40",
+                          !m.superseded && m.status === "failed" && "bg-destructive/5",
+                        )}
+                      >
                         <TableCell>
                           <Link
                             href={`/admin/transactions?settlement=${encodeURIComponent(m.id)}`}
@@ -218,11 +325,17 @@ export function BatchDetailDialog({ batchId, onClose }: { batchId: string; onClo
                           </Link>
                         </TableCell>
                         <TableCell className="text-xs">{m.merchantId}</TableCell>
-                        <TableCell className="tabular-nums">
+                        <TableCell className="text-right text-xs tabular-nums">
+                          {formatMoney(m.grossAmount)} {m.asset}
+                        </TableCell>
+                        <TableCell className="text-right text-xs tabular-nums">
+                          {formatMoney(m.feeAmount)} {m.asset}
+                        </TableCell>
+                        <TableCell className="text-right font-medium tabular-nums">
                           {formatMoney(m.netAmount)} {m.asset}
                         </TableCell>
                         <TableCell>
-                          <ItemStatusBadge status={m.status} />
+                          <StatusBadge status={m.status} />
                         </TableCell>
                         <TableCell className="text-xs">
                           {m.superseded ? (
@@ -230,7 +343,7 @@ export function BatchDetailDialog({ batchId, onClose }: { batchId: string; onClo
                               Superseded by <span className="font-mono">{m.supersededById}</span>
                             </span>
                           ) : m.chain.length > 1 ? (
-                            <span>Latest attempt ({m.chain.length})</span>
+                            <span className="tabular-nums">Latest attempt ({m.chain.length})</span>
                           ) : (
                             "—"
                           )}
