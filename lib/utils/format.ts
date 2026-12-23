@@ -216,6 +216,37 @@ export const formatFiat = (
 };
 
 /**
+ * Format an exchange rate quoted in `currency`. Rates always show at least two
+ * decimals so columns line up, and sub-unit rates keep six so they never
+ * collapse to `0.00`.
+ */
+export const formatRate = (
+  rate: number,
+  currency: string = 'NGN',
+  options: { minDecimals?: number; locale?: string } = {},
+): string => {
+  const { minDecimals = 2, locale } = options;
+  const base = locale ? resolveLocale(locale) : getActiveLocale();
+  const isSubUnit = rate !== 0 && Math.abs(rate) < 1;
+  const digits: Intl.NumberFormatOptions = {
+    minimumFractionDigits: minDecimals,
+    maximumFractionDigits: isSubUnit ? 6 : 2,
+  };
+
+  if (!isSupportedFiatCurrency(currency)) {
+    return `${new Intl.NumberFormat(intlLocales[base], digits).format(rate)} ${currency}`;
+  }
+  const code = currency.trim().toUpperCase();
+  // `en-US` has no Naira symbol, so use the regional tag (see `formatFiat`).
+  const intlLocale = code === 'NGN' && base === 'en' ? 'en-NG' : intlLocales[base];
+  return new Intl.NumberFormat(intlLocale, {
+    style: 'currency',
+    currency: code,
+    ...digits,
+  }).format(rate);
+};
+
+/**
  * Locale-aware fiat approximation (e.g. `≈ $0.00` / `≈ ₦0`) used when a
  * conversion rounds to nothing.
  */
