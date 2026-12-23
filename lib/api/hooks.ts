@@ -368,6 +368,8 @@ export function useSettlementBulkAction() {
 
 export interface UseRatesResult extends HookShape<ApiRate[]> {
   primaryRate: number | null;
+  /** Epoch ms of the last successful fetch, or `null` before the first one. */
+  updatedAt?: number | null;
 }
 
 export function useRates(): UseRatesResult {
@@ -397,6 +399,7 @@ export function useRates(): UseRatesResult {
       void query.refetch();
     },
     primaryRate,
+    updatedAt: query.dataUpdatedAt || null,
   };
 }
 
