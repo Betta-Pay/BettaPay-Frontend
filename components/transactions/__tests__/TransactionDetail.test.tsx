@@ -6,6 +6,7 @@
 import React from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { TransactionDetail } from '../TransactionDetail';
+import { usePayment } from '@/lib/api/hooks';
 import type { Transaction } from '@/lib/mock/transactions';
 import i18n from '@/lib/i18n/config';
 
@@ -105,5 +106,33 @@ describe('TransactionDetail fiat currency (#750)', () => {
 
     expect(screen.getByText('Transaction Details')).toBeInTheDocument();
     expect(screen.getByText('USDC 1,500.00')).toBeInTheDocument();
+  });
+
+  it('never invents a Stellar operation id', () => {
+    renderDetail(makeTransaction());
+
+    expect(screen.queryByText('1928374655')).not.toBeInTheDocument();
+    expect(screen.getByText('Stellar operation ID').nextElementSibling).toHaveTextContent('—');
+  });
+
+  it('renders an API payment, which carries createdAt instead of timestamp', () => {
+    (usePayment as jest.Mock).mockReturnValueOnce({
+      data: {
+        id: 'tx_01',
+        txHash: null,
+        payerAddress: null,
+        merchantId: 'm1',
+        amountUsdc: 10,
+        amountNgn: 15500,
+        fxRate: 1550,
+        status: 'pending',
+        source: null,
+        createdAt: '2026-08-01T12:00:00.000Z',
+      },
+    });
+    renderDetail(makeTransaction());
+
+    expect(screen.getAllByText(/Aug 1, 2026/).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /no on-chain record/i })).toBeDisabled();
   });
 });
