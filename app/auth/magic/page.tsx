@@ -269,7 +269,7 @@ function MagicCallback() {
         {meta.title}
       </h1>
 
-      <Alert variant={meta.alertVariant} className="mt-4 text-left">
+      <Alert variant={meta.alertVariant} role="alert" className="mt-4 text-left">
         <ErrorIcon aria-hidden="true" />
         <AlertDescription>{state.message}</AlertDescription>
       </Alert>

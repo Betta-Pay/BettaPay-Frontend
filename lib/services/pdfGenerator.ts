@@ -65,17 +65,16 @@ export const workerPdfGenerator: PdfGenerator = {
       // counter keeps job ids unique even if that ever changes.
       const id = ++nextJobId;
       let settled = false;
-      let timer: ReturnType<typeof setTimeout> | undefined;
 
       const finish = (settle: () => void) => {
         if (settled) return;
         settled = true;
-        if (timer !== undefined) clearTimeout(timer);
+        clearTimeout(timer);
         worker.terminate();
         settle();
       };
 
-      timer = setTimeout(() => {
+      const timer = setTimeout(() => {
         finish(() => reject(new Error(`PDF generation timed out after ${PDF_WORKER_TIMEOUT_MS} ms`)));
       }, PDF_WORKER_TIMEOUT_MS);
 

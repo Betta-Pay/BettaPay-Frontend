@@ -1,7 +1,5 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Input } from '@/components/ui/input';
 import {
   Accordion,
   AccordionContent,
@@ -106,35 +104,6 @@ function FaqStructuredData() {
 }
 
 export function FAQ() {
-  const [query, setQuery] = useState('');
-  /** Base-UI accordion value (array); one open at a time like Radix's type="single". */
-  const [openQuestion, setOpenQuestion] = useState<string[]>([]);
-  const normalizedQuery = query.trim();
-  const matchingEntries = useMemo(() => {
-    if (!normalizedQuery) return FAQ_ENTRIES;
-    const normalized = normalizedQuery.toLocaleLowerCase();
-    return FAQ_ENTRIES.filter(
-      ({ question, answer }) =>
-        question.toLocaleLowerCase().includes(normalized) ||
-        answer.toLocaleLowerCase().includes(normalized)
-    );
-  }, [normalizedQuery]);
-
-  const highlightAnswer = (answer: string) => {
-    if (!normalizedQuery) return answer;
-
-    const escapedQuery = normalizedQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return answer.split(new RegExp(`(${escapedQuery})`, 'gi')).map((part, index) =>
-      part.toLocaleLowerCase() === normalizedQuery.toLocaleLowerCase() ? (
-        <mark key={`${part}-${index}`} className="rounded bg-primary/15 px-0.5 text-foreground">
-          {part}
-        </mark>
-      ) : (
-        part
-      )
-    );
-  };
-
   return (
     <div className="max-w-3xl mx-auto">
       <FaqStructuredData />

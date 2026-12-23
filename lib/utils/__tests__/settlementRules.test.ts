@@ -32,7 +32,7 @@ describe("calculateFeeSnapshot input sanitisation (#1161)", () => {
       snap.discountAppliedUsdc,
       snap.effectiveFeeBps,
       snap.totalFeeUsdc,
-    ].every((n) => Number.isFinite(n) && n >= 0);
+    ].every((n) => n !== undefined && Number.isFinite(n) && n >= 0);
     expect(everyFieldFiniteNonNegative).toBe(true);
   });
 
