@@ -10,7 +10,8 @@
 import { NextResponse } from "next/server";
 import { guardAdminApi } from "@/lib/auth/adminApiGuard";
 import { anchorStore, mockAnchorStats } from "@/lib/mock/anchors";
-import type { Anchor, KycLevel } from "@/lib/types";
+import { validateSepFields } from "@/lib/anchors/validation";
+import type { Anchor, AnchorSepEndpoints, KycLevel, SepProtocol } from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -67,7 +68,10 @@ export async function PUT(
     flag,
     kycLevels,
     settlementTime,
+    protocols,
     websiteUrl,
+    homeDomain,
+    sepEndpoints,
     enabled,
   } = body as {
     name?: string;
@@ -77,9 +81,17 @@ export async function PUT(
     flag?: string;
     kycLevels?: KycLevel[];
     settlementTime?: string;
+    protocols?: SepProtocol[];
     websiteUrl?: string | null;
+    homeDomain?: string | null;
+    sepEndpoints?: AnchorSepEndpoints;
     enabled?: boolean;
   };
+
+  const sepError = validateSepFields({ protocols, websiteUrl, homeDomain, sepEndpoints });
+  if (sepError) {
+    return NextResponse.json({ error: sepError }, { status: 400 });
+  }
 
   const existing = anchorStore[idx];
 
@@ -101,7 +113,10 @@ export async function PUT(
     flag: flag ?? existing.flag,
     kycLevels: kycLevels ?? existing.kycLevels,
     settlementTime: settlementTime ?? existing.settlementTime,
+    protocols: protocols ?? existing.protocols,
     websiteUrl: websiteUrl !== undefined ? websiteUrl : existing.websiteUrl,
+    homeDomain: homeDomain !== undefined ? homeDomain : existing.homeDomain,
+    sepEndpoints: sepEndpoints ?? existing.sepEndpoints,
     enabled: enabled !== undefined ? enabled : existing.enabled,
     updatedAt: new Date().toISOString(),
   };

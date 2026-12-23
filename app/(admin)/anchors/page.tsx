@@ -8,12 +8,6 @@ import {
   Badge,
   Toggle,
   Input,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-  DialogDescription,
 } from "@/components/ui";
 import { StatCard, EmptyState } from "@/components/shared";
 import {
@@ -31,12 +25,16 @@ import {
   RefreshCcw,
   Activity,
   AlertTriangle,
-  ExternalLink,
+  Pencil,
   Trash2,
   Eye,
   Globe,
 } from "lucide-react";
-import type { Anchor as AnchorType, AnchorWithHealth } from "@/lib/types";
+import type { AnchorWithHealth } from "@/lib/types";
+import { AnchorFormDialog } from "@/components/admin/anchors/AnchorFormDialog";
+import { AnchorInspectDrawer } from "@/components/admin/anchors/AnchorInspectDrawer";
+import { HEALTH_DISPLAY } from "@/components/admin/anchors/health";
+import { STATUS_TONE_DOT } from "@/lib/status/palette";
 
 // ─── Inline hooks (kept local to avoid polluting global hooks for now) ────────
 
@@ -94,386 +92,6 @@ function useDeleteAnchor() {
   });
 }
 
-function useCreateAnchor() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (data: {
-      name: string;
-      code: string;
-      currency: string;
-      country: string;
-      flag: string;
-      kycLevels: string[];
-      settlementTime: string;
-      websiteUrl: string | null;
-    }) => {
-      const res = await apiClient.post<{ data: AnchorType }>(
-        "/api/admin/anchors",
-        data
-      );
-      return res.data.data;
-    },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["admin", "anchors"] });
-    },
-    onError: (error) => {
-      toast.error("Failed to create anchor", {
-        description: getErrorMessage(error),
-      });
-    },
-  });
-}
-
-// ─── Status helpers ────────────────────────────────────────────────────────────
-
-const HEALTH_COLOR: Record<string, string> = {
-  healthy: "bg-emerald-500",
-  degraded: "bg-yellow-500",
-  unreachable: "bg-red-500",
-  unchecked: "bg-muted",
-};
-
-const HEALTH_LABEL: Record<string, string> = {
-  healthy: "Healthy",
-  degraded: "Degraded",
-  unreachable: "Unreachable",
-  unchecked: "Unchecked",
-};
-
-// ─── Detail Drawer ─────────────────────────────────────────────────────────────
-
-function AnchorDetailDialog({
-  anchor,
-  open,
-  onOpenChange,
-}: {
-  anchor: AnchorWithHealth;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const health = anchor.health;
-  const stats = anchor.stats;
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <span className="text-lg">{anchor.flag}</span>
-            {anchor.name}
-          </DialogTitle>
-          <DialogDescription>
-            {anchor.currency} · {anchor.country}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4">
-          {/* Health Status */}
-          <div className="rounded-xl border border-border p-4 space-y-3">
-            <h4 className="text-sm font-semibold text-foreground">
-              Live Health Status
-            </h4>
-            <div className="flex items-center gap-3">
-              <div
-                className={`w-2.5 h-2.5 rounded-full ${HEALTH_COLOR[health?.status ?? "unchecked"]}`}
-              />
-              <span className="text-sm font-medium">
-                {HEALTH_LABEL[health?.status ?? "unchecked"]}
-              </span>
-              {health?.latencyMs != null && (
-                <span className="text-xs font-mono text-muted-foreground ml-auto">
-                  {health.latencyMs}ms
-                </span>
-              )}
-            </div>
-            {health?.errorMessage && (
-              <p className="text-xs text-destructive">{health.errorMessage}</p>
-            )}
-            {health?.checkedAt && (
-              <p className="text-xs text-muted-foreground">
-                Checked: {new Date(health.checkedAt).toLocaleString()}
-              </p>
-            )}
-          </div>
-
-          {/* Settlement Stats */}
-          <div className="rounded-xl border border-border p-4 space-y-3">
-            <h4 className="text-sm font-semibold text-foreground">
-              Settlement Volume (30d)
-            </h4>
-            {stats && stats.settlementCount > 0 ? (
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <p className="text-xs text-muted-foreground">Volume</p>
-                  <p className="text-sm font-bold font-mono">
-                    {stats.totalVolumeUsdc.toLocaleString()} USDC
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Settlements</p>
-                  <p className="text-sm font-bold">
-                    {stats.settlementCount.toLocaleString()}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Failures</p>
-                  <p className="text-sm font-bold text-destructive">
-                    {stats.failureCount}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Failure Rate</p>
-                  <p
-                    className={`text-sm font-bold ${stats.failureRate > 2 ? "text-destructive" : "text-emerald-600"}`}
-                  >
-                    {stats.failureRate.toFixed(2)}%
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                No settlement data in the last 30 days.
-              </p>
-            )}
-            {stats?.lastSettlementAt && (
-              <p className="text-xs text-muted-foreground">
-                Last settlement:{" "}
-                {new Date(stats.lastSettlementAt).toLocaleString()}
-              </p>
-            )}
-          </div>
-
-          {/* Meta */}
-          <div className="rounded-xl border border-border p-4 space-y-2">
-            <h4 className="text-sm font-semibold text-foreground">
-              Configuration
-            </h4>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <span className="text-muted-foreground">Code</span>
-              <span className="font-mono font-medium">{anchor.code}</span>
-              <span className="text-muted-foreground">KYC Levels</span>
-              <span>{anchor.kycLevels.join(", ")}</span>
-              <span className="text-muted-foreground">Settlement Time</span>
-              <span>{anchor.settlementTime}</span>
-              <span className="text-muted-foreground">Status</span>
-              <span>{anchor.enabled ? "Enabled" : "Disabled"}</span>
-            </div>
-            {anchor.websiteUrl && (
-              <a
-                href={anchor.websiteUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-primary hover:underline mt-2"
-              >
-                <ExternalLink className="w-3 h-3" />
-                Visit website
-              </a>
-            )}
-          </div>
-        </div>
-
-        <DialogFooter showCloseButton />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ─── Create Dialog ─────────────────────────────────────────────────────────────
-
-function CreateAnchorDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const createMutation = useCreateAnchor();
-  const [form, setForm] = useState({
-    name: "",
-    code: "",
-    currency: "",
-    country: "",
-    flag: "",
-    kycLevels: "basic",
-    settlementTime: "",
-    websiteUrl: "",
-  });
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    createMutation.mutate(
-      {
-        name: form.name,
-        code: form.code,
-        currency: form.currency,
-        country: form.country,
-        flag: form.flag,
-        kycLevels: form.kycLevels.split(",").map((s) => s.trim()) as string[],
-        settlementTime: form.settlementTime || "Pending",
-        websiteUrl: form.websiteUrl || null,
-      },
-      {
-        onSuccess: () => {
-          onOpenChange(false);
-          setForm({
-            name: "",
-            code: "",
-            currency: "",
-            country: "",
-            flag: "",
-            kycLevels: "basic",
-            settlementTime: "",
-            websiteUrl: "",
-          });
-        },
-      }
-    );
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Add New Anchor</DialogTitle>
-          <DialogDescription>
-            Register a new SEP-24 anchor for fiat settlement.
-          </DialogDescription>
-        </DialogHeader>
-
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-medium text-muted-foreground">
-                Name *
-              </label>
-              <Input
-                value={form.name}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, name: e.target.value }))
-                }
-                placeholder="Cowrie Integrated"
-                required
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground">
-                Code *
-              </label>
-              <Input
-                value={form.code}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, code: e.target.value }))
-                }
-                placeholder="COWRIE"
-                required
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-medium text-muted-foreground">
-                Currency *
-              </label>
-              <Input
-                value={form.currency}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, currency: e.target.value }))
-                }
-                placeholder="NGN"
-                required
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground">
-                Country *
-              </label>
-              <Input
-                value={form.country}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, country: e.target.value }))
-                }
-                placeholder="Nigeria"
-                required
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-medium text-muted-foreground">
-                Flag emoji
-              </label>
-              <Input
-                value={form.flag}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, flag: e.target.value }))
-                }
-                placeholder="\u{1F1F3}\u{1F1EC}"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground">
-                KYC Levels
-              </label>
-              <Input
-                value={form.kycLevels}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, kycLevels: e.target.value }))
-                }
-                placeholder="basic, intermediate"
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-medium text-muted-foreground">
-                Settlement Time
-              </label>
-              <Input
-                value={form.settlementTime}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, settlementTime: e.target.value }))
-                }
-                placeholder="Instant (< 2 mins)"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground">
-                Website URL
-              </label>
-              <Input
-                value={form.websiteUrl}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, websiteUrl: e.target.value }))
-                }
-                placeholder="https://..."
-              />
-            </div>
-          </div>
-
-          {createMutation.isError && (
-            <p className="text-xs text-destructive">
-              {(createMutation.error as Error).message}
-            </p>
-          )}
-
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={createMutation.isPending}>
-              {createMutation.isPending ? "Creating..." : "Add Anchor"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 // ─── Main Page ─────────────────────────────────────────────────────────────────
 
 export default function AdminAnchorsPage() {
@@ -481,12 +99,15 @@ export default function AdminAnchorsPage() {
   const toggleMutation = useToggleAnchor();
   const deleteMutation = useDeleteAnchor();
   const [search, setSearch] = useState("");
-  const [detailAnchor, setDetailAnchor] = useState<AnchorWithHealth | null>(
+  const [detailId, setDetailId] = useState<string | null>(null);
+  // "new" opens the create form; an anchor opens the edit form.
+  const [formTarget, setFormTarget] = useState<AnchorWithHealth | "new" | null>(
     null
   );
-  const [createOpen, setCreateOpen] = useState(false);
 
   const anchors = data?.data ?? [];
+  // Looked up by id so the drawer follows the 30s refresh and any edit.
+  const detailAnchor = anchors.find((a) => a.id === detailId) ?? null;
 
   const filtered = anchors.filter(
     (a) =>
@@ -549,7 +170,7 @@ export default function AdminAnchorsPage() {
             />
             Refresh
           </Button>
-          <Button size="sm" onClick={() => setCreateOpen(true)}>
+          <Button size="sm" onClick={() => setFormTarget("new")}>
             <Plus className="w-4 h-4 mr-1.5" />
             Add Anchor
           </Button>
@@ -659,7 +280,7 @@ export default function AdminAnchorsPage() {
                   <TableHead className="text-right">Volume (30d)</TableHead>
                   <TableHead className="text-right">Fail Rate</TableHead>
                   <TableHead className="text-right">Status</TableHead>
-                  <TableHead className="text-right w-[120px]">
+                  <TableHead className="text-right w-[150px]">
                     Actions
                   </TableHead>
                 </TableRow>
@@ -672,7 +293,7 @@ export default function AdminAnchorsPage() {
                     <TableRow
                       key={anchor.id}
                       className="cursor-pointer"
-                      onClick={() => setDetailAnchor(anchor)}
+                      onClick={() => setDetailId(anchor.id)}
                     >
                       <TableCell>
                         <div className="flex items-center gap-3">
@@ -707,10 +328,10 @@ export default function AdminAnchorsPage() {
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <div
-                            className={`w-2 h-2 rounded-full ${HEALTH_COLOR[health?.status ?? "unchecked"]}`}
+                            className={`w-2 h-2 rounded-full ${STATUS_TONE_DOT[HEALTH_DISPLAY[health?.status ?? "unchecked"].tone]}`}
                           />
                           <span className="text-xs font-medium">
-                            {HEALTH_LABEL[health?.status ?? "unchecked"]}
+                            {HEALTH_DISPLAY[health?.status ?? "unchecked"].label}
                           </span>
                           {health?.latencyMs != null && (
                             <span className="text-[10px] font-mono text-muted-foreground">
@@ -734,12 +355,12 @@ export default function AdminAnchorsPage() {
                       <TableCell className="text-right">
                         {stats && stats.settlementCount > 0 ? (
                           <span
-                            className={`font-mono text-sm font-medium ${stats.failureRate > 2 ? "text-destructive" : "text-emerald-600"}`}
+                            className={`font-mono text-sm font-medium ${stats.failureRate > 2 ? "text-status-down" : "text-status-ok"}`}
                           >
                             {stats.failureRate.toFixed(2)}%
                           </span>
                         ) : (
-                          <span className="text-muted-foreground">\u2014</span>
+                          <span className="text-muted-foreground">—</span>
                         )}
                       </TableCell>
                       <TableCell className="text-right">
@@ -757,10 +378,18 @@ export default function AdminAnchorsPage() {
                           <Button
                             variant="ghost"
                             size="icon-sm"
-                            onClick={() => setDetailAnchor(anchor)}
+                            onClick={() => setDetailId(anchor.id)}
                             aria-label={`View ${anchor.name} details`}
                           >
                             <Eye className="w-3.5 h-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => setFormTarget(anchor)}
+                            aria-label={`Edit ${anchor.name}`}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
                           </Button>
                           <Button
                             variant="ghost"
@@ -782,19 +411,23 @@ export default function AdminAnchorsPage() {
         </CardContent>
       </Card>
 
-      {/* Detail dialog */}
       {detailAnchor && (
-        <AnchorDetailDialog
+        <AnchorInspectDrawer
           anchor={detailAnchor}
-          open={Boolean(detailAnchor)}
-          onOpenChange={(open) => {
-            if (!open) setDetailAnchor(null);
+          onClose={() => setDetailId(null)}
+          onEdit={() => {
+            setDetailId(null);
+            setFormTarget(detailAnchor);
           }}
         />
       )}
 
-      {/* Create dialog */}
-      <CreateAnchorDialog open={createOpen} onOpenChange={setCreateOpen} />
+      {formTarget && (
+        <AnchorFormDialog
+          anchor={formTarget === "new" ? null : formTarget}
+          onClose={() => setFormTarget(null)}
+        />
+      )}
     </div>
   );
 }

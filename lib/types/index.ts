@@ -74,6 +74,8 @@ export type KycLevel = 'basic' | 'intermediate' | 'advanced';
  */
 export type SepProtocol = 'SEP-24' | 'SEP-31';
 
+export type AnchorSepEndpoints = Partial<Record<SepProtocol, string>>;
+
 export interface Anchor {
   id: string;
   name: string;
@@ -85,6 +87,9 @@ export interface Anchor {
   settlementTime: string;
   protocols: SepProtocol[];
   websiteUrl: string | null;
+  /** SEP-1 home domain that hosts the anchor's stellar.toml. */
+  homeDomain?: string | null;
+  sepEndpoints?: AnchorSepEndpoints;
   enabled: boolean;
   createdAt: string;
   updatedAt: string;

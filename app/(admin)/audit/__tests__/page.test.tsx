@@ -44,6 +44,11 @@ function renderPage() {
   );
 }
 
+async function pickEntityType(name: string) {
+  await userEvent.click(screen.getByRole("combobox", { name: "Entity type" }));
+  await userEvent.click(await screen.findByRole("option", { name }));
+}
+
 beforeEach(() => {
   mockSearch = "";
   mockReplace.mockClear();
@@ -86,7 +91,7 @@ describe("AdminAuditPage", () => {
     expect(screen.getByLabelText("Action")).toHaveValue("SETTINGS_UPDATE");
     expect(screen.getByLabelText("From")).toHaveValue("2026-10-01");
 
-    await userEvent.selectOptions(screen.getByLabelText("Entity type"), "MERCHANT");
+    await pickEntityType("MERCHANT");
     expect(mockReplace).toHaveBeenLastCalledWith("/audit?entityType=MERCHANT&action=SETTINGS_UPDATE&from=2026-10-01", { scroll: false });
   });
 
@@ -190,7 +195,7 @@ describe("AdminAuditPage", () => {
     await screen.findAllByTestId("audit-row");
     expect(screen.getByRole("status")).toHaveTextContent("Showing 2 of 2");
 
-    await userEvent.selectOptions(screen.getByLabelText("Entity type"), "MERCHANT");
+    await pickEntityType("MERCHANT");
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
 
     expect(screen.queryAllByTestId("audit-row")).toHaveLength(0);

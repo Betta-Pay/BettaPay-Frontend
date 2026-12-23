@@ -143,5 +143,6 @@ jest.mock('@/components/ui/button', () => {
     );
   });
   Button.displayName = 'Button';
-  return { Button };
+  const { buttonVariants } = jest.requireActual('@/components/ui/button');
+  return { Button, buttonVariants };
 });
