@@ -3,7 +3,7 @@
 import { Suspense, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ChevronLeft, ChevronRight, PackageCheck, RefreshCcw } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, PackageCheck, RefreshCcw, X } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -19,18 +19,20 @@ import {
 } from "@/components/ui";
 import { EmptyState } from "@/components/shared";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { FilterSelect } from "@/components/admin/FilterSelect";
 import { BatchStatusBadge } from "@/components/admin/batches/BatchStatusBadge";
 import { BatchDetailDialog } from "@/components/admin/batches/BatchDetailDialog";
+import { cn } from "@/lib/utils";
 import { formatMoney } from "@/lib/batches/derive";
 import { useEnabledAssets } from "@/lib/assets/hooks";
 import { FALLBACK_ASSETS, fetchBatches } from "@/lib/batches/fetchBatches";
 
-const STATUSES: [string, string][] = [
-  ["created", "Created"],
-  ["processing", "Processing"],
-  ["completed", "Completed"],
-  ["completed_with_failures", "Completed with failures"],
-  ["failed", "Failed"],
+const STATUSES = [
+  { value: "created", label: "Created" },
+  { value: "processing", label: "Processing" },
+  { value: "completed", label: "Completed" },
+  { value: "completed_with_failures", label: "Completed with failures" },
+  { value: "failed", label: "Failed" },
 ];
 
 function BatchesView() {
@@ -68,6 +70,12 @@ function BatchesView() {
     setCursors([null]);
   };
 
+  const clearFilters = () =>
+    setFilter(() => {
+      setAsset("");
+      setStatus("");
+    });
+
   const openBatch = (id: string | null) => {
     const next = new URLSearchParams(search.toString());
     if (id) next.set("batch", id);
@@ -92,37 +100,35 @@ function BatchesView() {
         }
       />
 
-      <div className="flex flex-wrap gap-4">
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Asset
-          <select
-            className="h-10 rounded-lg border bg-background px-2 text-sm"
-            value={asset}
-            onChange={(e) => setFilter(() => setAsset(e.target.value))}
-          >
-            <option value="">All assets</option>
-            {assetOptions.map((a) => (
-              <option key={a} value={a}>
-                {a}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Status
-          <select
-            className="h-10 rounded-lg border bg-background px-2 text-sm"
-            value={status}
-            onChange={(e) => setFilter(() => setStatus(e.target.value))}
-          >
-            <option value="">All statuses</option>
-            {STATUSES.map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </label>
+      <div
+        role="group"
+        aria-label="Filter batches"
+        className="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 shadow-card sm:flex-row sm:items-end"
+      >
+        <FilterSelect
+          id="batch-asset"
+          label="Asset"
+          allLabel="All assets"
+          className="sm:w-44"
+          value={asset}
+          options={assetOptions.map((a) => ({ value: a, label: a }))}
+          onChange={(v) => setFilter(() => setAsset(v))}
+        />
+        <FilterSelect
+          id="batch-status"
+          label="Status"
+          allLabel="All statuses"
+          className="sm:w-60"
+          value={status}
+          options={STATUSES}
+          onChange={(v) => setFilter(() => setStatus(v))}
+        />
+        {(asset || status) && (
+          <Button variant="ghost" onClick={clearFilters}>
+            <X aria-hidden="true" />
+            Clear filters
+          </Button>
+        )}
       </div>
 
       {q.isError && (
@@ -144,20 +150,29 @@ function BatchesView() {
           ))}
         </div>
       ) : !q.isError && rows.length === 0 ? (
-        <EmptyState icon={PackageCheck} title="No batches match" description="Try a different asset or status." />
+        <EmptyState
+          variant="card"
+          icon={PackageCheck}
+          title={asset || status ? "No batches match" : "No batches yet"}
+          description={asset || status ? "Try a different asset or status." : "Settlement batches will appear here."}
+          action={asset || status ? { label: "Reset", onClick: clearFilters } : undefined}
+        />
       ) : (
         !q.isError && (
-          <>
-            <div className="overflow-x-auto rounded-xl border border-border">
+          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-card">
+            <div
+              className={cn("transition-opacity motion-reduce:transition-none", q.isPlaceholderData && "opacity-60")}
+              aria-busy={q.isPlaceholderData}
+            >
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Batch</TableHead>
                     <TableHead>Asset</TableHead>
-                    <TableHead>Settlements</TableHead>
-                    <TableHead>Gross</TableHead>
-                    <TableHead>Fees</TableHead>
-                    <TableHead>Net</TableHead>
+                    <TableHead className="text-right">Settlements</TableHead>
+                    <TableHead className="text-right">Gross</TableHead>
+                    <TableHead className="text-right">Fees</TableHead>
+                    <TableHead className="text-right">Net</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Created</TableHead>
                   </TableRow>
@@ -169,21 +184,21 @@ function BatchesView() {
                         <button
                           type="button"
                           onClick={() => openBatch(b.id)}
-                          className="font-mono text-xs text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                          className="rounded font-mono text-xs font-medium text-foreground underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           aria-label={`Open batch ${b.id}`}
                         >
                           {b.id}
                         </button>
                       </TableCell>
-                      <TableCell>{b.asset}</TableCell>
-                      <TableCell className="tabular-nums">{b.totalCount}</TableCell>
-                      <TableCell className="tabular-nums">{formatMoney(b.totalGross)}</TableCell>
-                      <TableCell className="tabular-nums">{formatMoney(b.totalFees)}</TableCell>
-                      <TableCell className="tabular-nums">{formatMoney(b.totalNet)}</TableCell>
+                      <TableCell className="font-medium">{b.asset}</TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">{b.totalCount}</TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">{formatMoney(b.totalGross)}</TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">{formatMoney(b.totalFees)}</TableCell>
+                      <TableCell className="text-right font-mono tabular-nums">{formatMoney(b.totalNet)}</TableCell>
                       <TableCell>
                         <BatchStatusBadge status={b.status} />
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
+                      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                         {new Date(b.createdAt).toLocaleString()}
                       </TableCell>
                     </TableRow>
@@ -192,9 +207,12 @@ function BatchesView() {
               </Table>
             </div>
 
-            <nav className="flex items-center justify-between" aria-label="Pagination">
+            <nav
+              className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/50 px-4 py-3"
+              aria-label="Pagination"
+            >
               <p className="text-sm text-muted-foreground" role="status">
-                {q.data?.total ?? 0} batch{q.data?.total === 1 ? "" : "es"}
+                {q.data?.total ?? 0} batch{q.data?.total === 1 ? "" : "es"} · Page {cursors.length}
               </p>
               <div className="flex gap-2">
                 <Button
@@ -203,21 +221,22 @@ function BatchesView() {
                   disabled={cursors.length <= 1}
                   onClick={() => setCursors((c) => c.slice(0, -1))}
                 >
-                  <ChevronLeft className="mr-1 h-4 w-4" aria-hidden="true" />
+                  <ChevronLeft aria-hidden="true" />
                   Previous
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={!q.data?.nextCursor}
+                  // Placeholder data belongs to the previous page, so its cursor is stale.
+                  disabled={q.isPlaceholderData || !q.data?.nextCursor}
                   onClick={() => q.data?.nextCursor && setCursors((c) => [...c, q.data!.nextCursor])}
                 >
                   Next
-                  <ChevronRight className="ml-1 h-4 w-4" aria-hidden="true" />
+                  <ChevronRight aria-hidden="true" />
                 </Button>
               </div>
             </nav>
-          </>
+          </div>
         )
       )}
 

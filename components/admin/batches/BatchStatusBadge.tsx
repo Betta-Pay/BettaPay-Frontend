@@ -1,39 +1,45 @@
 import { AlertTriangle, CheckCircle2, Clock, Loader2, XCircle, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui";
 import type { BatchStatus, SettlementStatus } from "@/lib/batches/types";
+import type { StatusVariant } from "@/lib/status/palette";
+import { cn } from "@/lib/utils";
 
-const BATCH: Record<BatchStatus, { label: string; icon: LucideIcon; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-  created: { label: "Created", icon: Clock, variant: "outline" },
-  processing: { label: "Processing", icon: Loader2, variant: "secondary" },
-  completed: { label: "Completed", icon: CheckCircle2, variant: "default" },
-  completed_with_failures: { label: "Completed with failures", icon: AlertTriangle, variant: "destructive" },
-  failed: { label: "Failed", icon: XCircle, variant: "destructive" },
+interface StatusDisplay {
+  label: string;
+  icon: LucideIcon;
+  /** Resolves to an audited `--status-*` fg/bg/border triple. */
+  variant: StatusVariant;
+}
+
+const BATCH: Record<BatchStatus, StatusDisplay> = {
+  created: { label: "Created", icon: Clock, variant: "neutral" },
+  processing: { label: "Processing", icon: Loader2, variant: "info" },
+  completed: { label: "Completed", icon: CheckCircle2, variant: "success" },
+  completed_with_failures: { label: "Completed with failures", icon: AlertTriangle, variant: "warning" },
+  failed: { label: "Failed", icon: XCircle, variant: "error" },
 };
 
-const ITEM: Record<SettlementStatus, { label: string; icon: LucideIcon; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-  pending: { label: "Pending", icon: Clock, variant: "outline" },
-  processing: { label: "Processing", icon: Loader2, variant: "secondary" },
-  completed: { label: "Completed", icon: CheckCircle2, variant: "default" },
-  failed: { label: "Failed", icon: XCircle, variant: "destructive" },
+const ITEM: Record<SettlementStatus, StatusDisplay> = {
+  pending: { label: "Pending", icon: Clock, variant: "pending" },
+  processing: BATCH.processing,
+  completed: BATCH.completed,
+  failed: BATCH.failed,
 };
 
 /** Status is always icon + text, never colour alone. */
-export function BatchStatusBadge({ status }: { status: BatchStatus }) {
-  const { label, icon: Icon, variant } = BATCH[status];
+function StatusPill({ label, icon: Icon, variant }: StatusDisplay) {
   return (
-    <Badge variant={variant} className="gap-1">
-      <Icon aria-hidden="true" />
+    <Badge variant={variant} className="font-semibold">
+      <Icon className={cn(Icon === Loader2 && "animate-spin motion-reduce:animate-none")} aria-hidden="true" />
       {label}
     </Badge>
   );
 }
 
+export function BatchStatusBadge({ status }: { status: BatchStatus }) {
+  return <StatusPill {...BATCH[status]} />;
+}
+
 export function ItemStatusBadge({ status }: { status: SettlementStatus }) {
-  const { label, icon: Icon, variant } = ITEM[status];
-  return (
-    <Badge variant={variant} className="gap-1">
-      <Icon aria-hidden="true" />
-      {label}
-    </Badge>
-  );
+  return <StatusPill {...ITEM[status]} />;
 }
