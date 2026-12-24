@@ -114,12 +114,13 @@ if (typeof window !== 'undefined' && typeof window.fetch === 'undefined') {
 // Mock custom UI components that use complex Base UI primitives to avoid JSDOM compatibility issues
 jest.mock('@/components/ui/input', () => {
   const React = require('react');
-  const Input = React.forwardRef(({ className, type, ...props }, ref) => {
+  const Input = React.forwardRef(({ className, type, invalid, 'aria-invalid': ariaInvalid, ...props }, ref) => {
     return (
       <input
         ref={ref}
         type={type}
         className={className}
+        aria-invalid={invalid ? true : ariaInvalid}
         {...props}
       />
     );

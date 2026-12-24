@@ -83,7 +83,7 @@ export function NetworkTooltip({
   }
 
   const handlePointerDown = (event: React.PointerEvent<HTMLSpanElement>) => {
-    pointerTypeRef.current = event.pointerType;
+    pointerTypeRef.current = event.pointerType ?? "";
   };
 
   const handleClick = () => {

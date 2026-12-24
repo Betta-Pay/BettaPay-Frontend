@@ -127,7 +127,9 @@ describe("WalletModal dark mode (issue #1137)", () => {
   });
 
   it("paints the modal only with theme-aware token utilities", () => {
-    const { container } = render(<WalletModal />);
+    render(<WalletModal />);
+    // The modal is portalled, so audit the whole body rather than the container.
+    const container = document.body;
     const classes = classesIn(container);
 
     // The bug class-for-class: opaque palette utilities do not flip with `.dark`.
@@ -148,7 +150,9 @@ describe("WalletModal dark mode (issue #1137)", () => {
   });
 
   it("styles the provider rows and their chips with semantic surfaces", () => {
-    const { container } = render(<WalletModal />);
+    render(<WalletModal />);
+    // The modal is portalled, so audit the whole body rather than the container.
+    const container = document.body;
     const freighter = screen.getByRole("button", { name: /freighter wallet/i });
 
     expect(freighter).toHaveClass("bg-card", "border-border", "text-card-foreground");

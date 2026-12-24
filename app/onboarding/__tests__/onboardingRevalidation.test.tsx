@@ -93,7 +93,7 @@ describe("Onboarding Page - Review Step Re-validation and Drift Detection", () =
 
     // Verify loading state is shown
     expect(
-      screen.getByText(/Verifying your setup against backend configuration/i)
+      screen.getByText(/Checking your preferences against live backend configuration/i)
     ).toBeInTheDocument();
 
     // Resolve the promises
@@ -103,7 +103,7 @@ describe("Onboarding Page - Review Step Re-validation and Drift Detection", () =
     // Wait for validation to finish and Finish button to be enabled
     await waitFor(() => {
       expect(
-        screen.queryByText(/Verifying your setup against backend configuration/i)
+        screen.queryByText(/Checking your preferences against live backend configuration/i)
       ).not.toBeInTheDocument();
     });
 

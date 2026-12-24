@@ -22,7 +22,7 @@ describe("announce (#1160)", () => {
   function loadAnnounce(): typeof import("../announce") {
     let mod!: typeof import("../announce");
     jest.isolateModules(() => {
-      mod = require("../announce");
+      mod = jest.requireActual<typeof import("../announce")>("../announce");
     });
     return mod;
   }

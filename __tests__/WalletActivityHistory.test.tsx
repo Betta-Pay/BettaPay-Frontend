@@ -88,14 +88,46 @@ describe('WalletActivityHistory (Issue #570)', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Payment from GA11...1111/i)).toBeInTheDocument();
+      expect(screen.getByText('Payment received')).toBeInTheDocument();
     });
+
+    expect(screen.getByText('Incoming')).toBeInTheDocument();
+    expect(
+      screen.getByLabelText(`Wallet address: ${mockRecords[0].from}`, { selector: '[data-slot]' }),
+    ).toHaveTextContent('GA1111...1111');
+    expect(screen.getByText('+150.50 USDC')).toHaveClass('tabular-nums');
 
     expect(screen.getByText('+150.50 USDC')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /View transaction on Stellar Explorer/i })).toHaveAttribute(
       'href',
       expect.stringContaining('abc123hash')
     );
+  });
+
+  it('marks sent payments as outgoing and keeps full precision on small amounts', async () => {
+    global.fetch = jest.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        _embedded: {
+          records: [
+            {
+              id: 'tx_2',
+              from: ACTIVE_ACCOUNT,
+              to: SECOND_ACCOUNT,
+              amount: '0.0000100',
+              asset_type: 'native',
+              created_at: new Date().toISOString(),
+              transaction_hash: 'def456hash',
+            },
+          ],
+        },
+      }),
+    } as Response);
+
+    render(<WalletActivityHistory />, { wrapper: createWrapper() });
+
+    expect(await screen.findByText('Outgoing')).toBeInTheDocument();
+    expect(screen.getByText('-0.00001 XLM')).toBeInTheDocument();
   });
 
   it('follows the store when another account is selected (no prop drilling)', async () => {

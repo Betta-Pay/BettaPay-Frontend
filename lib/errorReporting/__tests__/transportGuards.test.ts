@@ -1,4 +1,4 @@
-import { enqueue, flush, destroySender, isErrorsEndpointFailure } from '../send';
+import { enqueue, flush, destroySender, isErrorsEndpointFailure, resetSender } from '../send';
 import type { ErrorReport } from '../types';
 
 class FakeBlob {
@@ -32,6 +32,8 @@ describe('error transport guards (#1145)', () => {
 
   beforeEach(() => {
     jest.useFakeTimers();
+    // afterEach tears the sender down, which would leave it ignoring reports.
+    resetSender();
     (globalThis as { Blob: unknown }).Blob = FakeBlob;
     beacon = jest.fn(() => true);
     Object.defineProperty(navigator, 'sendBeacon', { value: beacon, configurable: true, writable: true });

@@ -15,36 +15,6 @@ function Cell({ value }: { value: ComparisonRow['starter'] }) {
 }
 
 export function ComparisonTable() {
-  const [category, setCategory] = useState('All categories');
-  const [query, setQuery] = useState('');
-  const [sortColumn, setSortColumn] = useState<ComparisonColumn>('category');
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
-
-  const rows = useMemo(() => {
-    const normalizedQuery = query.trim().toLocaleLowerCase();
-    return COMPARISON_DATA.filter((row) => {
-      const matchesCategory = category === 'All categories' || row.category === category;
-      const matchesQuery =
-        !normalizedQuery || Object.values(row).some((value) => value.toLocaleLowerCase().includes(normalizedQuery));
-      return matchesCategory && matchesQuery;
-    }).sort((left, right) => {
-      const result = left[sortColumn].localeCompare(right[sortColumn], undefined, {
-        numeric: true,
-        sensitivity: 'base',
-      });
-      return sortDirection === 'asc' ? result : -result;
-    });
-  }, [category, query, sortColumn, sortDirection]);
-
-  const sortBy = (column: ComparisonColumn) => {
-    if (sortColumn === column) {
-      setSortDirection((current) => (current === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortColumn(column);
-      setSortDirection('asc');
-    }
-  };
-
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card">
       <p className="border-b border-border bg-muted/50 px-4 py-2 text-center text-xs text-muted-foreground md:hidden">

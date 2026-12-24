@@ -132,7 +132,8 @@ describe('EmailLoginForm', () => {
     expect(submitBtn).toBeDisabled();
 
     act(() => {
-      jest.advanceTimersByTime(5000);
+      // Slightly past the tick: the interval starts just after the lockout is set.
+      jest.advanceTimersByTime(5050);
     });
 
     expect(screen.getByTestId('login-rate-limit-countdown')).toHaveTextContent('40s');
