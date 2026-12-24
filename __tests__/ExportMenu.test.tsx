@@ -321,6 +321,7 @@ describe('ExportMenu', () => {
       ['-999', '"\'-999"'],
       ['@SUM(A1:B2)', '"\'@SUM(A1:B2)"'],
       ['\tindented', '"\'\tindented"'],
+      [' =1+1', '"\' =1+1"'],
       ['\rcarriage', '"\'\rcarriage"'],
     ])('escapes formula prefix %s to %s in serializeCell', (input, expected) => {
       expect(serializeCell(input)).toBe(expected);

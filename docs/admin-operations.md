@@ -125,9 +125,11 @@ windows, and queue membership are backend policy. Failed-auth charts group the
 returned window by UTC day and show the top 20 IPs by event count. The backend must
 mark truncated windows explicitly.
 
-Incident filters apply to the loaded rows. CSV uses `buildCsv`, follows exactly the
-visible row order, includes the same fields as the table, and neutralizes spreadsheet
-formula prefixes. Exports never silently include additional hidden/unloaded records.
+Each source has its own tab with a count of matching rows, and a tab whose source
+failed is marked. Search applies to every tab; severity and status apply to incidents.
+Filters apply to the loaded rows. `ExportMenu` exports the active tab as CSV, PDF or
+JSON, follows exactly the visible row order, and neutralizes spreadsheet formula
+prefixes in CSV. Exports never silently include additional hidden/unloaded records.
 
 ## Validation status
 
