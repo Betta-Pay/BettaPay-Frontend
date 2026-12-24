@@ -8,17 +8,8 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { Button } from '@/components/ui';
-import {
-  Copy,
-  ExternalLink,
-  Download,
-  Share2,
-  Clock,
-  Hexagon,
-  User,
-  Link as LinkIcon
-} from 'lucide-react';
+import { Button, buttonVariants } from '@/components/ui';
+import { Download, ExternalLink, Share2 } from 'lucide-react';
 import { Transaction } from '@/lib/mock/transactions';
 import { formatDate, formatFiat, isSupportedFiatCurrency } from '@/lib/utils/format';
 import { CurrencyDisplay } from '@/components/shared';
@@ -26,7 +17,18 @@ import { StatusBadge } from '@/components/shared';
 import { getStellarExplorerTxUrl } from '@/lib/utils/explorer';
 import { useWalletStore } from '@/lib/store/walletStore';
 import { useNotify } from '@/lib/hooks/useNotify';
-import { usePayment } from '@/lib/api/hooks';
+import { usePayment, type ApiPayment } from '@/lib/api/hooks';
+import {
+  DetailList,
+  DetailRow,
+  DetailSection,
+  ExplorerIconLink,
+  HashValue,
+} from './DetailLayout';
+import { PayloadInspector } from './PayloadInspector';
+import { SorobanInvocationSection } from './SorobanInvocationSection';
+import { TransactionTimeline } from './TransactionTimeline';
+import { useSorobanInvocation } from './useSorobanInvocation';
 
 interface TransactionDetailProps {
   transaction: Transaction | null;
@@ -75,7 +77,7 @@ export const TransactionDetail: React.FC<TransactionDetailProps> = ({
   isOpen,
   onClose,
 }) => {
-  const { success, info } = useNotify();
+  const { info } = useNotify();
   const network = useWalletStore((s) => s.network);
 
   // History / focus management
@@ -178,65 +180,18 @@ export const TransactionDetail: React.FC<TransactionDetailProps> = ({
   }, [isOpen]);
 
   const { data: fetchedTransaction } = usePayment(transaction?.id ?? null);
-  const displayTransaction = (fetchedTransaction ?? transaction) as Transaction | null;
+  const displayTransaction: Transaction | ApiPayment | null = fetchedTransaction ?? transaction;
+  const soroban = useSorobanInvocation(displayTransaction?.txHash, network);
 
   if (!displayTransaction) return null;
 
   const settlementFiat = resolveSettlementFiat(displayTransaction);
-
-  const handleCopy = (text: string, label: string) => {
-    navigator.clipboard.writeText(text);
-    success(`${label} copied to clipboard`);
-  };
-
-  const openExplorer = () => {
-    if (displayTransaction.txHash) {
-      window.open(getStellarExplorerTxUrl(displayTransaction.txHash, network), '_blank');
-    }
-  };
-
-  const detailRows = [
-    { label: 'Status', value: <StatusBadge status={displayTransaction.status} />, icon: Clock },
-    {
-      label: 'Transaction Hash',
-      value: (
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-xs truncate max-w-[200px]">{displayTransaction.txHash}</span>
-          <Button variant="ghost" size="icon-xs" onClick={() => handleCopy(displayTransaction.txHash ?? '', 'Transaction hash')}>
-            <Copy className="size-3" />
-          </Button>
-        </div>
-      ),
-      icon: Hexagon
-    },
-    {
-      label: 'Stellar Operation ID',
-      value: displayTransaction.stellarOpId || '1928374655', // fallback for mock
-      icon: Hexagon
-    },
-    {
-      label: 'Payer Address',
-      value: (
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-xs">{displayTransaction.payerAddress}</span>
-          <Button variant="ghost" size="icon-xs" onClick={() => handleCopy(displayTransaction.payerAddress ?? '', 'Payer address')}>
-            <Copy className="size-3" />
-          </Button>
-        </div>
-      ),
-      icon: User
-    },
-    {
-      label: 'Source',
-      value: displayTransaction.source,
-      icon: LinkIcon
-    },
-    {
-      label: 'Timestamp',
-      value: formatDate(displayTransaction.timestamp),
-      icon: Clock
-    },
-  ];
+  // The API and mock shapes name their creation time differently.
+  const createdAt =
+    'createdAt' in displayTransaction ? displayTransaction.createdAt : displayTransaction.timestamp;
+  const explorerUrl = displayTransaction.txHash
+    ? getStellarExplorerTxUrl(displayTransaction.txHash, network)
+    : null;
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
@@ -252,51 +207,90 @@ export const TransactionDetail: React.FC<TransactionDetailProps> = ({
         }}
       >
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            Transaction Details
-          </DialogTitle>
+          <div className="flex flex-wrap items-center gap-2">
+            <DialogTitle>Transaction Details</DialogTitle>
+            <StatusBadge status={displayTransaction.status} />
+          </div>
         </DialogHeader>
-        
-        <div className="space-y-6 py-4">
+
+        <div className="space-y-6">
           {/* Amount Summary */}
-          <div className="bg-muted p-6 rounded-2xl border border-border flex flex-col items-center justify-center text-center">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Total Amount</p>
-            <div className="text-3xl font-bold text-foreground">
-              <CurrencyDisplay amount={displayTransaction.amountUsdc} currency="USDC" />
-            </div>
-            <p className="text-sm font-medium text-muted-foreground mt-1">
+          <div className="rounded-2xl border border-border bg-card p-5 text-center shadow-card">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Total Amount
+            </p>
+            <CurrencyDisplay
+              amount={displayTransaction.amountUsdc}
+              currency="USDC"
+              className="mt-1 block text-3xl font-bold text-foreground"
+            />
+            <p className="mt-1 text-sm font-medium tabular-nums text-muted-foreground">
               ≈ {formatFiat(settlementFiat.amount, settlementFiat.currency)}
             </p>
           </div>
 
-          {/* Details Table */}
-          <div className="space-y-4">
-            {detailRows.map((row, i) => (
-              <div key={i} className="flex items-start justify-between gap-4 border-b border-border pb-3 last:border-0 last:pb-0">
-                <div className="flex items-center gap-2 text-muted-foreground">
-                  <row.icon className="size-3.5" />
-                  <span className="text-xs font-medium">{row.label}</span>
-                </div>
-                <div className="text-xs font-semibold text-foreground text-right">
-                  {row.value}
-                </div>
-              </div>
-            ))}
-          </div>
+          <DetailSection title="Status">
+            <TransactionTimeline transaction={{ ...displayTransaction, createdAt }} />
+          </DetailSection>
+
+          <DetailSection title="Payment">
+            <DetailList>
+              <DetailRow label="Transaction hash" copyValue={displayTransaction.txHash}>
+                <HashValue value={displayTransaction.txHash} />
+                {explorerUrl && <ExplorerIconLink href={explorerUrl} />}
+              </DetailRow>
+              <DetailRow label="Stellar operation ID" copyValue={displayTransaction.stellarOpId}>
+                <span className="font-mono text-xs">{displayTransaction.stellarOpId || '—'}</span>
+              </DetailRow>
+              <DetailRow label="Payer address" copyValue={displayTransaction.payerAddress}>
+                <HashValue value={displayTransaction.payerAddress} />
+              </DetailRow>
+              <DetailRow label="Source">{displayTransaction.source ?? '—'}</DetailRow>
+              <DetailRow label="Date">{createdAt ? formatDate(createdAt) : '—'}</DetailRow>
+            </DetailList>
+          </DetailSection>
+
+          {soroban && <SorobanInvocationSection key={displayTransaction.id} {...soroban} />}
+
+          <PayloadInspector
+            key={`record-${displayTransaction.id}`}
+            label="Transaction record"
+            views={[{ format: 'JSON', content: JSON.stringify(displayTransaction, null, 2) }]}
+          />
         </div>
 
-        <DialogFooter className="flex flex-row gap-2 sm:justify-between">
+        <DialogFooter className="sm:justify-between">
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => info('Receipt generation coming soon')}>
-              <Download className="w-3.5 h-3.5 mr-2" /> Receipt
+            <Button
+              variant="outline"
+              className="flex-1 sm:flex-none"
+              onClick={() => info('Receipt generation coming soon')}
+            >
+              <Download aria-hidden="true" /> Receipt
             </Button>
-            <Button variant="outline" size="sm" onClick={() => info('Share functionality coming soon')}>
-              <Share2 className="w-3.5 h-3.5" />
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Share transaction"
+              onClick={() => info('Share functionality coming soon')}
+            >
+              <Share2 aria-hidden="true" />
             </Button>
           </div>
-          <Button className="bg-foreground text-background hover:bg-foreground/90" size="sm" onClick={openExplorer}>
-            View in Explorer <ExternalLink className="w-3.5 h-3.5 ml-2" />
-          </Button>
+          {explorerUrl ? (
+            <a
+              href={explorerUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonVariants()}
+            >
+              View in Explorer <ExternalLink aria-hidden="true" />
+            </a>
+          ) : (
+            <Button variant="outline" disabled>
+              No on-chain record available
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

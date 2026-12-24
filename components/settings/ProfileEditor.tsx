@@ -1,12 +1,21 @@
 "use client";
 
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Button } from '@/components/ui';
-import { Input } from '@/components/ui';
-import { Label } from '@/components/ui';
-import { Skeleton } from '@/components/ui';
+import {
+  Alert,
+  AlertDescription,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Input,
+  Skeleton,
+} from '@/components/ui';
 import {
   Select,
   SelectContent,
@@ -15,13 +24,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useAppTranslation } from '@/lib/i18n/useAppTranslation';
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { Loader2, Upload, X, Building2 } from 'lucide-react';
+import { AlertTriangle, Building2, Loader2, Upload, X } from 'lucide-react';
+import { SettingsField, fieldAria } from './SettingsField';
 import {
   merchantProfileSchema,
   type MerchantProfileFormValues,
@@ -34,6 +38,18 @@ const BUSINESS_TYPE_OPTIONS = [
   { value: 'llc', label: 'LLC' },
   { value: 'corporation', label: 'Corporation' },
 ] as const;
+
+const COUNTRY_CODES = ['NG', 'GH', 'KE', 'ZA', 'US', 'GB', 'CA', 'FR', 'PT', 'SE'];
+
+function countryOptions(locale: string) {
+  let names: Intl.DisplayNames;
+  try {
+    names = new Intl.DisplayNames([locale], { type: 'region' });
+  } catch {
+    names = new Intl.DisplayNames(['en'], { type: 'region' });
+  }
+  return COUNTRY_CODES.map((code) => ({ value: code, label: names.of(code) ?? code }));
+}
 
 interface ProfileEditorProps {
   initialData: MerchantProfile | null;
@@ -52,6 +68,7 @@ export function ProfileEditor({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { i18n } = useAppTranslation();
+  const countries = useMemo(() => countryOptions(i18n.language ?? 'en'), [i18n.language]);
 
   const {
     register,
@@ -145,68 +162,65 @@ export function ProfileEditor({
 
   if (isLoading) {
     return (
-      <Card className="border border-border bg-card shadow-sm">
+      <Card>
         <CardHeader>
-          <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
-            <Building2 className="w-4 h-4 text-primary" />
+          <CardTitle className="flex items-center gap-2">
+            <Building2 className="size-4 text-primary" aria-hidden="true" />
             Business Profile
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-5">
+        <CardContent className="space-y-6" role="status" aria-label="Loading business profile">
           <div className="flex items-center gap-4">
-            <Skeleton className="w-20 h-20 rounded-xl" />
+            <Skeleton className="size-20 rounded-xl" />
             <div className="space-y-2">
               <Skeleton className="h-4 w-32" />
               <Skeleton className="h-3 w-24" />
             </div>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="space-y-1.5">
-                <Skeleton className="h-3 w-20" />
-                <Skeleton className="h-10 w-full rounded-lg" />
+          <div className="grid gap-5 sm:grid-cols-2">
+            {Array.from({ length: 7 }).map((_, i) => (
+              <div key={i} className="space-y-2">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-11 w-full rounded-lg" />
               </div>
             ))}
           </div>
-          <Skeleton className="h-10 w-32 rounded-xl" />
+          <Skeleton className="h-11 w-32 rounded-lg" />
         </CardContent>
       </Card>
     );
   }
 
   return (
-    <Card className="border border-border bg-card shadow-sm">
+    <Card>
       <CardHeader>
-        <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
-          <Building2 className="w-4 h-4 text-primary" />
+        <CardTitle className="flex flex-wrap items-center gap-2">
+          <Building2 className="size-4 text-primary" aria-hidden="true" />
           Business Profile
           {isDirty && (
-            <span role="status" className="ml-2 text-xs font-normal text-warning bg-warning/10 border border-warning/20 px-2 py-0.5 rounded-full">
+            <Badge variant="warning" role="status" className="font-sans">
               Unsaved changes
-            </span>
+            </Badge>
           )}
         </CardTitle>
+        <CardDescription>Details customers and reviewers see about your business.</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onFormSubmit)} noValidate className="space-y-6">
-          <div className="space-y-1.5">
-            <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+          <div role="group" aria-labelledby="profile-logo-label" className="space-y-2">
+            <p id="profile-logo-label" className="text-sm font-medium text-foreground">
               Business Logo
-            </Label>
-            <div className="flex items-center gap-4">
-              <div className="w-20 h-20 rounded-xl border-2 border-dashed border-border bg-muted flex items-center justify-center overflow-hidden flex-shrink-0">
+            </p>
+            <div className="flex items-center gap-4 rounded-xl border border-border bg-muted p-4">
+              <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-input bg-card">
                 {logoPreview ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={logoPreview}
-                    alt="Logo preview"
-                    className="w-full h-full object-cover"
-                  />
+                  <img src={logoPreview} alt="Logo preview" className="size-full object-cover" />
                 ) : (
-                  <Upload className="w-6 h-6 text-muted-foreground" />
+                  <Building2 className="size-6 text-muted-foreground" aria-hidden="true" />
                 )}
               </div>
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-2">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -215,256 +229,211 @@ export function ProfileEditor({
                   className="hidden"
                   id="logo-upload"
                 />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={isSaving}
-                  className="rounded-xl"
-                >
-                  <Upload className="w-3.5 h-3.5 mr-1.5" />
-                  Upload Logo
-                </Button>
-                {logoPreview && (
+                <div className="flex flex-wrap gap-2">
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
-                    onClick={handleRemoveLogo}
+                    onClick={() => fileInputRef.current?.click()}
                     disabled={isSaving}
-                    className="rounded-xl text-destructive hover:text-destructive hover:bg-destructive/10"
                   >
-                    <X className="w-3.5 h-3.5 mr-1.5" />
-                    Remove
+                    <Upload aria-hidden="true" />
+                    {logoPreview ? 'Replace Logo' : 'Upload Logo'}
                   </Button>
-                )}
+                  {logoPreview && (
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      onClick={handleRemoveLogo}
+                      disabled={isSaving}
+                    >
+                      <X aria-hidden="true" />
+                      Remove
+                    </Button>
+                  )}
+                </div>
                 <p className="text-xs text-muted-foreground">PNG, JPG, SVG or WebP. Max 2MB.</p>
               </div>
             </div>
             {errors.logoUrl && (
-              <p id="profile-logoUrl-error" role="alert" className="text-xs text-destructive mt-1">
+              <p id="profile-logoUrl-error" role="alert" className="text-xs text-destructive">
                 {errors.logoUrl.message}
               </p>
             )}
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="profile-businessName" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Business Name <span className="text-destructive">*</span>
-              </Label>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <SettingsField
+              id="profile-businessName"
+              label="Business Name"
+              required
+              error={errors.businessName?.message}
+            >
               <Input
                 {...register('businessName', { onBlur: () => { void trigger('businessName'); } })}
+                {...fieldAria('profile-businessName', errors.businessName?.message)}
                 id="profile-businessName"
-                aria-describedby={errors.businessName ? 'profile-businessName-error' : undefined}
-                aria-invalid={!!errors.businessName}
+                aria-required
                 placeholder="Enter business name"
-                className="h-10 border-border rounded-xl bg-card text-sm"
                 disabled={isSaving}
               />
-              {errors.businessName && (
-                <p id="profile-businessName-error" role="alert" className="text-xs text-destructive mt-1">
-                  {errors.businessName.message}
-                </p>
-              )}
-            </div>
+            </SettingsField>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="profile-businessType" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Business Type <span className="text-destructive">*</span>
-              </Label>
+            <SettingsField
+              id="profile-businessType"
+              label="Business Type"
+              required
+              error={errors.businessType?.message}
+            >
               <Controller
                 name="businessType"
                 control={control}
                 render={({ field }) => (
                   <Select
+                    items={BUSINESS_TYPE_OPTIONS}
                     value={field.value}
                     onValueChange={(value) => { field.onChange(value); void trigger('businessType'); }}
                     disabled={isSaving}
                   >
                     <SelectTrigger
+                      {...fieldAria('profile-businessType', errors.businessType?.message)}
                       id="profile-businessType"
-                      aria-invalid={!!errors.businessType}
                       ref={field.ref}
                       onBlur={() => { field.onBlur(); void trigger('businessType'); }}
-                      aria-describedby={errors.businessType ? 'profile-businessType-error' : undefined}
-                      className="w-full h-10 border-border rounded-xl bg-card text-sm"
+                      className="w-full"
                     >
                       <SelectValue placeholder="Select business type" />
                     </SelectTrigger>
                     <SelectContent>
-                      {BUSINESS_TYPE_OPTIONS.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value}>
-                          {opt.label}
+                      {BUSINESS_TYPE_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 )}
               />
-              {errors.businessType && (
-                <p id="profile-businessType-error" role="alert" className="text-xs text-destructive mt-1">
-                  {errors.businessType.message}
-                </p>
-              )}
-            </div>
+            </SettingsField>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="profile-country" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Country <span className="text-destructive">*</span>
-              </Label>
+            <SettingsField
+              id="profile-country"
+              label="Country"
+              required
+              error={errors.country?.message}
+            >
               <Controller
                 name="country"
                 control={control}
-                render={({ field }) => {
-                  const locale = i18n.language ?? 'en';
-                  const COUNTRY_CODES = [
-                    'NG', 'GH', 'KE', 'ZA', 'US', 'GB', 'CA', 'FR', 'PT', 'SE'
-                  ];
-
-                  let displayName: Intl.DisplayNames | null = null;
-                  try {
-                    displayName = new Intl.DisplayNames([locale], { type: 'region' });
-                  } catch {
-                    displayName = new Intl.DisplayNames(['en'], { type: 'region' });
-                  }
-
-                  return (
-                    <Select
-                      value={field.value || null}
-                      onValueChange={(val) => { field.onChange(val ?? ''); void trigger('country'); }}
-                      disabled={isSaving}
+                render={({ field }) => (
+                  <Select
+                    items={countries}
+                    value={field.value || null}
+                    onValueChange={(value) => { field.onChange(value ?? ''); void trigger('country'); }}
+                    disabled={isSaving}
+                  >
+                    <SelectTrigger
+                      {...fieldAria('profile-country', errors.country?.message)}
+                      id="profile-country"
+                      ref={field.ref}
+                      onBlur={() => { field.onBlur(); void trigger('country'); }}
+                      className="w-full"
                     >
-                      <SelectTrigger
-                        id="profile-country"
-                        ref={field.ref}
-                        onBlur={() => { field.onBlur(); void trigger('country'); }}
-                        aria-describedby={errors.country ? 'profile-country-error' : undefined}
-                        className="w-full h-10 border-border rounded-xl bg-card text-sm"
-                        aria-invalid={!!errors.country}
-                      >
-                        <SelectValue placeholder="Select your country" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {COUNTRY_CODES.map((code) => (
-                          <SelectItem key={code} value={code}>
-                            {displayName?.of(code) ?? code}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  );
-                }}
+                      <SelectValue placeholder="Select your country" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {countries.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               />
-              {errors.country && (
-                <p id="profile-country-error" role="alert" className="text-xs text-destructive mt-1">
-                  {errors.country.message}
-                </p>
-              )}
-            </div>
+            </SettingsField>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="profile-industry" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Industry <span className="text-destructive">*</span>
-              </Label>
+            <SettingsField
+              id="profile-industry"
+              label="Industry"
+              required
+              error={errors.industry?.message}
+            >
               <Input
                 {...register('industry', { onBlur: () => { void trigger('industry'); } })}
+                {...fieldAria('profile-industry', errors.industry?.message)}
                 id="profile-industry"
-                aria-describedby={errors.industry ? 'profile-industry-error' : undefined}
-                aria-invalid={!!errors.industry}
+                aria-required
                 placeholder="e.g. Fintech, E-commerce"
-                className="h-10 border-border rounded-xl bg-card text-sm"
                 disabled={isSaving}
               />
-              {errors.industry && (
-                <p id="profile-industry-error" role="alert" className="text-xs text-destructive mt-1">
-                  {errors.industry.message}
-                </p>
-              )}
-            </div>
+            </SettingsField>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="profile-websiteUrl" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Website URL
-              </Label>
+            <SettingsField
+              id="profile-websiteUrl"
+              label="Website URL"
+              error={errors.websiteUrl?.message}
+            >
               <Input
                 {...register('websiteUrl', { onBlur: () => { void trigger('websiteUrl'); } })}
+                {...fieldAria('profile-websiteUrl', errors.websiteUrl?.message)}
                 id="profile-websiteUrl"
-                aria-describedby={errors.websiteUrl ? 'profile-websiteUrl-error' : undefined}
                 type="url"
-                aria-invalid={!!errors.websiteUrl}
                 placeholder="https://example.com"
-                className="h-10 border-border rounded-xl bg-card text-sm"
                 disabled={isSaving}
               />
-              {errors.websiteUrl && (
-                <p id="profile-websiteUrl-error" role="alert" className="text-xs text-destructive mt-1">
-                  {errors.websiteUrl.message}
-                </p>
-              )}
-            </div>
+            </SettingsField>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="profile-contactEmail" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Contact Email <span className="text-destructive">*</span>
-              </Label>
+            <SettingsField
+              id="profile-contactEmail"
+              label="Contact Email"
+              required
+              error={errors.contactEmail?.message}
+            >
               <Input
                 {...register('contactEmail', { onBlur: () => { void trigger('contactEmail'); } })}
+                {...fieldAria('profile-contactEmail', errors.contactEmail?.message)}
                 id="profile-contactEmail"
-                aria-describedby={errors.contactEmail ? 'profile-contactEmail-error' : undefined}
                 type="email"
-                aria-invalid={!!errors.contactEmail}
+                aria-required
                 placeholder="contact@example.com"
-                className="h-10 border-border rounded-xl bg-card text-sm"
                 disabled={isSaving}
               />
-              {errors.contactEmail && (
-                <p id="profile-contactEmail-error" role="alert" className="text-xs text-destructive mt-1">
-                  {errors.contactEmail.message}
-                </p>
-              )}
-            </div>
+            </SettingsField>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="profile-phoneNumber" className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Phone Number
-              </Label>
+            <SettingsField
+              id="profile-phoneNumber"
+              label="Phone Number"
+              error={errors.phoneNumber?.message}
+            >
               <Input
                 {...register('phoneNumber', { onBlur: () => { void trigger('phoneNumber'); } })}
+                {...fieldAria('profile-phoneNumber', errors.phoneNumber?.message)}
                 id="profile-phoneNumber"
-                aria-describedby={errors.phoneNumber ? 'profile-phoneNumber-error' : undefined}
                 type="tel"
-                aria-invalid={!!errors.phoneNumber}
                 placeholder="+234 800 000 0000"
-                className="h-10 border-border rounded-xl bg-card text-sm"
                 disabled={isSaving}
               />
-              {errors.phoneNumber && (
-                <p id="profile-phoneNumber-error" role="alert" className="text-xs text-destructive mt-1">
-                  {errors.phoneNumber.message}
-                </p>
-              )}
-            </div>
+            </SettingsField>
           </div>
 
           {submitError && (
-            <p role="alert" className="text-sm text-destructive">{submitError}</p>
+            <Alert variant="error">
+              <AlertTriangle aria-hidden="true" />
+              <AlertDescription>{submitError}</AlertDescription>
+            </Alert>
           )}
 
           <Button
             type="submit"
             disabled={!isDirty || !isValid || isSaving}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-xl h-10 px-6 text-sm disabled:opacity-50"
+            className="w-full sm:w-auto"
           >
-            {isSaving ? (
-              <>
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Saving...
-              </>
-            ) : (
-              'Save Changes'
+            {isSaving && (
+              <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
             )}
+            {isSaving ? 'Saving...' : 'Save Changes'}
           </Button>
         </form>
       </CardContent>

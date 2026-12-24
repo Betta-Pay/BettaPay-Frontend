@@ -157,4 +157,27 @@ describe('WalletPage Error Recovery & Disconnected States (Issue #1108)', () => 
 
     expect(mockWalletState.isConnected).toBe(true);
   });
+
+  it('keeps balances on screen while they refresh and opens the receive dialog (issue #1279)', async () => {
+    mockWalletState = {
+      ...mockWalletState,
+      address: 'GABC1234567890',
+      isConnected: true,
+      loading: true,
+      balances: [
+        { assetCode: 'USDC', assetIssuer: 'GISSUER1234567890', balance: '1250.5' },
+        { assetCode: 'XLM', balance: '0.0000001' },
+      ],
+    };
+
+    render(<WalletPage />);
+
+    expect(screen.getAllByText(/1,250\.50/)).toHaveLength(2);
+    expect(screen.getByText('0.0000001')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /show qr code/i }));
+    expect(await screen.findByRole('dialog', { name: /receive payment/i })).toHaveTextContent(
+      'GABC1234567890',
+    );
+  });
 });

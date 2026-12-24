@@ -31,7 +31,7 @@ export function KybStatusBadge({ status, className }: BadgeProps & { status: Kyb
       variant="outline"
       className={cn('gap-1 font-semibold', STATUS_TONE_BADGE[meta.tone], className)}
     >
-      <Icon className="h-3 w-3" aria-hidden="true" />
+      <Icon aria-hidden="true" />
       {meta.label}
     </Badge>
   );
@@ -49,7 +49,7 @@ export function KybDocStatusBadge({
       className={cn('gap-1 font-semibold', STATUS_TONE_BADGE[meta.tone], className)}
     >
       <Icon
-        className={cn('h-3 w-3', status === 'under_review' && 'animate-pulse')}
+        className={cn(status === 'under_review' && 'animate-pulse motion-reduce:animate-none')}
         aria-hidden="true"
       />
       {meta.label}
