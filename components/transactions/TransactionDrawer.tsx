@@ -2,21 +2,27 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
-import { Copy, Check, X, ExternalLink } from 'lucide-react';
+import { X, ExternalLink } from 'lucide-react';
 import type { ApiPayment } from '@/lib/api/hooks';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { CurrencyDisplay } from '@/components/shared/CurrencyDisplay';
-import { formatDate, truncateAddress } from '@/lib/utils/format';
+import { formatDate, formatFiat, formatRate } from '@/lib/utils/format';
 import { getStellarExplorerTxUrl } from '@/lib/utils/explorer';
 import { useWalletStore } from '@/lib/store/walletStore';
-import { useNotify } from '@/lib/hooks/useNotify';
 import { cn } from '@/lib/utils';
+import { CopyButton } from './CopyButton';
 import {
-  decodeSorobanInvocation,
-  fetchTransactionEnvelope,
-  type SorobanInvocation,
-} from '@/lib/stellar/sorobanInvocation';
+  DetailList,
+  DetailRow,
+  DetailSection,
+  ExplorerIconLink,
+  HashValue,
+} from './DetailLayout';
+import { PayloadInspector } from './PayloadInspector';
+import { SorobanInvocationSection } from './SorobanInvocationSection';
+import { TransactionTimeline } from './TransactionTimeline';
+import { useSorobanInvocation } from './useSorobanInvocation';
 
 interface TransactionDrawerProps {
   transaction: ApiPayment | null;
@@ -25,88 +31,11 @@ interface TransactionDrawerProps {
   settlementBatchHref?: string;
 }
 
-// ─── Small copy-to-clipboard button, reused for id / hash / payload ───────────
-
-const CopyButton = ({ value, label }: { value: string; label: string }) => {
-  const [copied, setCopied] = useState(false);
-  const { success, error } = useNotify();
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      success(`${label} copied to clipboard`);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error(err);
-      error(`Failed to copy ${label.toLowerCase()}`);
-    }
-  };
-
-  const { isSigning, walletConnectPending } = useWalletStore();
-
-  return (
-    <Button
-      variant="ghost"
-      size="icon-xs"
-      onClick={handleCopy}
-      disabled={isSigning || walletConnectPending}
-      aria-label={`Copy ${label.toLowerCase()}`}
-      title={`Copy ${label.toLowerCase()}`}
-      className="text-muted-foreground hover:text-foreground"
-    >
-      {copied ? <Check className="size-3 text-success" /> : <Copy className="size-3" />}
-    </Button>
-  );
-};
-
-// ─── Layout helpers ───────────────────────────────────────────────────────────
-
-const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
-  <section className="space-y-3">
-    <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-      {title}
-    </h3>
-    <div className="space-y-2.5">{children}</div>
-  </section>
-);
-
-const Row = ({
-  label,
-  children,
-  copyValue,
-}: {
-  label: string;
-  children: React.ReactNode;
-  copyValue?: string | null;
-}) => (
-  <div className="flex items-start justify-between gap-4">
-    <span className="text-xs text-muted-foreground pt-0.5">{label}</span>
-    <div className="flex items-center gap-1.5 text-right text-sm font-medium text-foreground break-all">
-      {children}
-      {copyValue ? <CopyButton value={copyValue} label={label} /> : null}
-    </div>
-  </div>
-);
-
 const EmptySection = ({ message }: { message: string }) => (
-  <p className="text-xs text-muted-foreground italic">{message}</p>
+  <p className="rounded-xl border border-dashed border-border px-3 py-3 text-xs text-muted-foreground">
+    {message}
+  </p>
 );
-
-/** Renders a decoded Soroban argument as a readable string (bigint-safe). */
-function formatSorobanArg(value: unknown): string {
-  if (typeof value === 'bigint') return value.toString();
-  if (value instanceof Uint8Array) {
-    return Array.from(value, (b) => b.toString(16).padStart(2, '0')).join('');
-  }
-  try {
-    return JSON.stringify(value, (_key, v) => (typeof v === 'bigint' ? v.toString() : v));
-  } catch {
-    return String(value);
-  }
-}
-
-// ─── Drawer ───────────────────────────────────────────────────────────────────
 
 export const TransactionDrawer = ({ transaction, isOpen, onClose, settlementBatchHref }: TransactionDrawerProps) => {
   // Retain the last transaction while the closing slide-out animation plays,
@@ -122,27 +51,8 @@ export const TransactionDrawer = ({ transaction, isOpen, onClose, settlementBatc
   const isSigning = useWalletStore((s) => s.isSigning);
   const walletConnectPending = useWalletStore((s) => s.walletConnectPending);
 
-  // Soroban contract invocation (issue #793): fetched and decoded from the
-  // transaction's envelope XDR when a hash is available. `null` covers both
-  // "not fetched yet" and "not a Soroban invocation" — the section below
-  // simply doesn't render either way, so ordinary payments look unchanged.
-  const [invocation, setInvocation] = useState<SorobanInvocation | null>(null);
-
-  useEffect(() => {
-    setInvocation(null);
-    const txHash = transaction?.txHash;
-    if (!txHash) return;
-
-    let cancelled = false;
-    fetchTransactionEnvelope(txHash, network).then((envelopeXdr) => {
-      if (cancelled || !envelopeXdr) return;
-      setInvocation(decodeSorobanInvocation(envelopeXdr, network));
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [transaction?.txHash, network]);
+  // Keyed on the retained `tx` so the section survives the closing animation.
+  const soroban = useSorobanInvocation(tx?.txHash, network);
 
   // History / focus management refs
   const popupRef = useRef<HTMLDivElement>(null);
@@ -311,7 +221,7 @@ export const TransactionDrawer = ({ transaction, isOpen, onClose, settlementBatc
           }}
           className={cn(
             'fixed inset-y-0 right-0 z-50 flex h-full w-full flex-col bg-background shadow-xl outline-none',
-            'border-l border-border/50 sm:w-[400px] sm:max-w-[400px]',
+            'border-border sm:border-l sm:w-[440px] sm:max-w-[440px]',
             // Slide in/out from the right using base-ui's transition data attributes.
             'translate-x-0 transition-transform duration-300 ease-out',
             'data-[starting-style]:translate-x-full data-[ending-style]:translate-x-full',
@@ -319,186 +229,185 @@ export const TransactionDrawer = ({ transaction, isOpen, onClose, settlementBatc
           )}
         >
           {/* Header: ID, status badge, close */}
-          <div className="flex items-start justify-between gap-3 border-b border-border/50 p-4">
-            <div className="min-w-0 space-y-1.5">
-              <DialogPrimitive.Title className="font-heading text-base font-medium leading-none">
-                Transaction Details
-              </DialogPrimitive.Title>
-              <div className="flex items-center gap-1.5">
-                <span className="font-mono text-xs text-muted-foreground truncate">
+          <div className="flex items-start justify-between gap-3 border-b border-border bg-card p-4">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <DialogPrimitive.Title className="font-heading text-lg font-semibold leading-snug">
+                  Transaction Details
+                </DialogPrimitive.Title>
+                <StatusBadge status={tx.status} />
+              </div>
+              <div className="flex min-w-0 items-center gap-1">
+                <span
+                  className="truncate font-mono text-xs tabular-nums text-muted-foreground"
+                  title={tx.id}
+                >
                   {tx.id}
                 </span>
                 <CopyButton value={tx.id} label="Transaction ID" />
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <StatusBadge status={tx.status} />
-              <DialogPrimitive.Close
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Close transaction details"
-                    disabled={isSigning || walletConnectPending}
-                  />
-                }
-              >
-                <X className="size-4" />
-              </DialogPrimitive.Close>
-            </div>
+            <DialogPrimitive.Close
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="-mr-1.5 -mt-1.5 text-muted-foreground hover:text-foreground"
+                  aria-label="Close transaction details"
+                  disabled={isSigning || walletConnectPending}
+                />
+              }
+            >
+              <X className="size-4" aria-hidden="true" />
+            </DialogPrimitive.Close>
           </div>
 
           {/* Body */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-6">
+          <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain p-4">
             {/* Amount summary */}
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-border bg-muted/50 p-6 text-center">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="rounded-2xl border border-border bg-card p-5 text-center shadow-card">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Total Amount
               </p>
-              <div className="text-3xl font-bold text-foreground">
-                <CurrencyDisplay amount={tx.amountUsdc} currency="USDC" />
-              </div>
+              <CurrencyDisplay
+                amount={tx.amountUsdc}
+                currency="USDC"
+                className="mt-1 block text-3xl font-bold text-foreground"
+              />
               {tx.amountNgn != null && (
-                <p className="mt-1 text-sm font-medium text-muted-foreground">
-                  ≈ ₦{tx.amountNgn.toLocaleString()} NGN
+                <p className="mt-1 text-sm font-medium tabular-nums text-muted-foreground">
+                  ≈ {formatFiat(tx.amountNgn, 'NGN')}
                 </p>
               )}
             </div>
 
+            <DetailSection title="Status">
+              <TransactionTimeline transaction={tx} />
+            </DetailSection>
+
             {/* Basic Info */}
-            <Section title="Basic Info">
-              <Row label="Transaction ID" copyValue={tx.id}>
-                <span className="font-mono text-xs">{truncateAddress(tx.id)}</span>
-              </Row>
-              <Row label="Status">
-                <StatusBadge status={tx.status} />
-              </Row>
-              <Row label="Source">{tx.source ?? dash}</Row>
-              <Row label="Date">{formatDate(tx.createdAt)}</Row>
-            </Section>
+            <DetailSection title="Basic Info">
+              <DetailList>
+                <DetailRow label="Source">{tx.source ?? dash}</DetailRow>
+                <DetailRow label="Date">{formatDate(tx.createdAt)}</DetailRow>
+              </DetailList>
+            </DetailSection>
 
             {/* Payment Details */}
-            <Section title="Payment Details">
-              <Row label="Amount (USDC)">
-                <CurrencyDisplay amount={tx.amountUsdc} currency="USDC" />
-              </Row>
-              <Row label="Amount (NGN)">
-                {tx.amountNgn != null ? (
+            <DetailSection title="Payment Details">
+              <DetailList>
+                <DetailRow label="Amount (USDC)">
+                  <CurrencyDisplay amount={tx.amountUsdc} currency="USDC" />
+                </DetailRow>
+                <DetailRow label="Amount (NGN)">
                   <CurrencyDisplay amount={tx.amountNgn} currency="NGN" showDecimals={false} />
-                ) : (
-                  dash
-                )}
-              </Row>
-              <Row label="FX Rate">
-                {tx.fxRate != null ? `₦${tx.fxRate.toLocaleString()} / USDC` : dash}
-              </Row>
-              <Row
-                label="Payer Address"
-                copyValue={tx.payerAddress ?? undefined}
-              >
-                <span className="font-mono text-xs">
-                  {tx.payerAddress ? truncateAddress(tx.payerAddress) : dash}
-                </span>
-              </Row>
-              <Row label="Tx Hash" copyValue={tx.txHash ?? undefined}>
-                <span className="font-mono text-xs">
-                  {tx.txHash ? truncateAddress(tx.txHash) : dash}
-                </span>
-                {explorerUrl && (
-                  <a
-                    href={explorerUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="View transaction on Stellar Explorer"
-                  >
-                    <Button variant="ghost" size="icon-xs" className="text-muted-foreground hover:text-foreground" disabled={isSigning || walletConnectPending}>
-                      <ExternalLink className="size-3" />
-                    </Button>
-                  </a>
-                )}
-              </Row>
-            </Section>
+                </DetailRow>
+                <DetailRow label="FX Rate">
+                  {tx.fxRate != null ? `${formatRate(tx.fxRate, 'NGN')} / USDC` : dash}
+                </DetailRow>
+                <DetailRow label="Payer Address" copyValue={tx.payerAddress}>
+                  <HashValue value={tx.payerAddress} />
+                </DetailRow>
+                <DetailRow label="Tx Hash" copyValue={tx.txHash}>
+                  <HashValue value={tx.txHash} />
+                  {explorerUrl && <ExplorerIconLink href={explorerUrl} />}
+                </DetailRow>
+              </DetailList>
+            </DetailSection>
 
             {/* Settlement Info */}
-            <Section title="Settlement Info">
-              <Row label="Merchant ID" copyValue={tx.merchantId}>
-                <span className="font-mono text-xs">{truncateAddress(tx.merchantId)}</span>
-              </Row>
-              {tx.stellarOpId ? (
-                <Row label="Stellar Op ID" copyValue={tx.stellarOpId}>
-                  <span className="font-mono text-xs">{tx.stellarOpId}</span>
-                </Row>
-              ) : (
+            <DetailSection title="Settlement Info">
+              <DetailList>
+                <DetailRow label="Merchant ID" copyValue={tx.merchantId}>
+                  <HashValue value={tx.merchantId} />
+                </DetailRow>
+                {tx.stellarOpId && (
+                  <DetailRow label="Stellar Op ID" copyValue={tx.stellarOpId}>
+                    <span className="font-mono text-xs">{tx.stellarOpId}</span>
+                  </DetailRow>
+                )}
+              </DetailList>
+              {!tx.stellarOpId && (
                 <EmptySection message="Settlement details will appear once funds are settled." />
               )}
-            </Section>
+            </DetailSection>
 
-            {tx.settlementBatch && <Section title="Settlement Batch">
-              <Row label="Batch ID" copyValue={tx.settlementBatch.id}>
-                <>{settlementBatchHref ? <a className="underline" href={settlementBatchHref}>{tx.settlementBatch.id}</a> : tx.settlementBatch.id}</>
-              </Row>
-              <Row label="Batch status">{tx.settlementBatch.status}</Row>
-              <Row label="Payments">{tx.settlementBatch.paymentCount}</Row>
-              <Row label="Batch total"><CurrencyDisplay amount={tx.settlementBatch.amountUsdc} currency="USDC" /></Row>
-              <Row label="Created">{formatDate(tx.settlementBatch.createdAt)}</Row>
-            </Section>}
-            {tx.feeSnapshot && <Section title="Fee Snapshot">
-              <Row label="Fee rate">{tx.feeSnapshot.feeBps} bps</Row>
-              <Row label="Fee"><CurrencyDisplay amount={tx.feeSnapshot.feeAmountUsdc} currency="USDC" /></Row>
-              <Row label="Net amount"><CurrencyDisplay amount={tx.feeSnapshot.netAmountUsdc} currency="USDC" /></Row>
-              {tx.feeSnapshot.source && <Row label="Rule source">{tx.feeSnapshot.source}</Row>}
-            </Section>}
-
-            {/* Contract Invocation (issue #793) — only present for Soroban transactions */}
-            {invocation && (
-              <Section title="Contract Invocation">
-                <Row label="Contract ID" copyValue={invocation.contractId}>
-                  <span className="font-mono text-xs">{truncateAddress(invocation.contractId)}</span>
-                </Row>
-                <Row label="Function">
-                  <span className="font-mono text-xs">{invocation.functionName}</span>
-                </Row>
-                {invocation.args.length > 0 ? (
-                  invocation.args.map((arg, i) => (
-                    <Row key={i} label={`Arg ${i + 1}`}>
-                      <span className="break-all font-mono text-xs">{formatSorobanArg(arg)}</span>
-                    </Row>
-                  ))
-                ) : (
-                  <EmptySection message="This invocation takes no arguments." />
-                )}
-              </Section>
+            {tx.settlementBatch && (
+              <DetailSection title="Settlement Batch">
+                <DetailList>
+                  <DetailRow label="Batch ID" copyValue={tx.settlementBatch.id}>
+                    {settlementBatchHref ? (
+                      <a
+                        className="rounded font-mono text-xs underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        href={settlementBatchHref}
+                      >
+                        {tx.settlementBatch.id}
+                      </a>
+                    ) : (
+                      <span className="font-mono text-xs">{tx.settlementBatch.id}</span>
+                    )}
+                  </DetailRow>
+                  <DetailRow label="Batch status">
+                    <StatusBadge status={tx.settlementBatch.status.replace(/_/g, ' ')} />
+                  </DetailRow>
+                  <DetailRow label="Payments">{tx.settlementBatch.paymentCount}</DetailRow>
+                  <DetailRow label="Batch total">
+                    <CurrencyDisplay amount={tx.settlementBatch.amountUsdc} currency="USDC" />
+                  </DetailRow>
+                  <DetailRow label="Created">{formatDate(tx.settlementBatch.createdAt)}</DetailRow>
+                </DetailList>
+              </DetailSection>
             )}
 
+            {tx.feeSnapshot && (
+              <DetailSection title="Fee Snapshot">
+                <DetailList>
+                  <DetailRow label="Fee rate">{tx.feeSnapshot.feeBps} bps</DetailRow>
+                  <DetailRow label="Fee">
+                    <CurrencyDisplay amount={tx.feeSnapshot.feeAmountUsdc} currency="USDC" />
+                  </DetailRow>
+                  <DetailRow label="Net amount">
+                    <CurrencyDisplay amount={tx.feeSnapshot.netAmountUsdc} currency="USDC" />
+                  </DetailRow>
+                  {tx.feeSnapshot.source && (
+                    <DetailRow label="Rule source">{tx.feeSnapshot.source}</DetailRow>
+                  )}
+                </DetailList>
+              </DetailSection>
+            )}
+
+            {/* Only present for Soroban transactions (issue #793) */}
+            {soroban && <SorobanInvocationSection key={tx.id} {...soroban} />}
+
             {/* Webhook Logs */}
-            <Section title="Webhook Logs">
+            <DetailSection title="Webhook Logs">
               <EmptySection message="No webhook events recorded for this transaction." />
-            </Section>
+            </DetailSection>
 
             {/* Raw Payload */}
-            <Section title="Raw Payload">
-              <div className="relative">
-                <div className="absolute right-2 top-2">
-                  <CopyButton value={JSON.stringify(tx, null, 2)} label="Raw payload" />
-                </div>
-                <pre className="max-h-64 overflow-auto rounded-lg border border-border/50 bg-muted/40 p-3 pr-10 font-mono text-[11px] leading-relaxed text-muted-foreground">
-                  {JSON.stringify(tx, null, 2)}
-                </pre>
-              </div>
-            </Section>
+            <DetailSection title="Raw Payload">
+              <PayloadInspector
+                key={tx.id}
+                label="Transaction record"
+                views={[{ format: 'JSON', content: JSON.stringify(tx, null, 2) }]}
+              />
+            </DetailSection>
           </div>
 
           {/* Footer: link to full detail */}
-          <div className="border-t border-border/50 p-4">
+          <div className="border-t border-border bg-card p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
             {explorerUrl ? (
-              <a href={explorerUrl} target="_blank" rel="noopener noreferrer" className="block">
-                <Button className="w-full bg-foreground text-background hover:bg-foreground/90" size="sm" disabled={isSigning || walletConnectPending}>
-                  View full details on Explorer
-                  <ExternalLink className="ml-2 size-3.5" />
-                </Button>
+              <a
+                href={explorerUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={cn(buttonVariants(), 'w-full font-semibold')}
+              >
+                View full details on Explorer
+                <ExternalLink aria-hidden="true" />
               </a>
             ) : (
-              <Button className="w-full" size="sm" variant="outline" disabled>
+              <Button className="w-full" variant="outline" disabled>
                 No on-chain record available
               </Button>
             )}

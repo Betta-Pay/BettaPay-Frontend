@@ -11,7 +11,7 @@
  * cross-realm Uint8Array check ("expected Uint8Array ... got type=object").
  */
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TransactionDrawer } from '../TransactionDrawer';
 import type { ApiPayment } from '@/lib/api/hooks';
 
@@ -54,6 +54,10 @@ describe('TransactionDrawer Soroban invocation (#793)', () => {
 
     await waitFor(() => expect(screen.getByText('Contract Invocation')).toBeInTheDocument());
     expect(screen.getByText('transfer')).toBeInTheDocument();
+    expect(screen.getByText('1000')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /invocation source/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'XDR' }));
+    expect(screen.getByText(SOROBAN_ENVELOPE)).toBeVisible();
     expect(global.fetch).toHaveBeenCalledWith(
       'https://horizon-testnet.stellar.org/transactions/hash1',
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
