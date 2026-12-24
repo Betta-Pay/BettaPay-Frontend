@@ -1,6 +1,7 @@
 import { createHighlighter, type Highlighter } from 'shiki';
 import type { Endpoint, HighlightedSample, SampleLanguage } from './types';
 import { generateSamples } from './snippets';
+import { CODE_THEMES } from './themes';
 
 // Server-side syntax highlighting. Runs at build/render time in React Server
 // Components so the client never ships Shiki's grammars or themes — the page
@@ -10,9 +11,6 @@ import { generateSamples } from './snippets';
 // CSS variables per token; `components/docs/CodeBlock.tsx` + globals.css switch
 // between them under the `.dark` class with no re-highlight and no flash.
 
-const LIGHT_THEME = 'github-light';
-const DARK_THEME = 'github-dark-default';
-
 // Languages used by the docs code samples (see `lib/docs/snippets.ts`).
 const LANGS = ['bash', 'javascript', 'typescript', 'tsx', 'python', 'json', 'http'] as const;
 
@@ -21,7 +19,7 @@ let highlighterPromise: Promise<Highlighter> | null = null;
 function getHighlighter(): Promise<Highlighter> {
   if (!highlighterPromise) {
     highlighterPromise = createHighlighter({
-      themes: [LIGHT_THEME, DARK_THEME],
+      themes: Object.values(CODE_THEMES),
       langs: [...LANGS],
     });
   }
@@ -50,7 +48,7 @@ export async function highlight(code: string, lang: string): Promise<string> {
   const highlighter = await getHighlighter();
   return highlighter.codeToHtml(code, {
     lang: resolveLang(lang),
-    themes: { light: LIGHT_THEME, dark: DARK_THEME },
+    themes: CODE_THEMES,
     defaultColor: false,
     colorReplacements: {},
   });

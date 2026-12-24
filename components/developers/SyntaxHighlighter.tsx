@@ -16,9 +16,10 @@
  * Unknown or unsupported languages degrade gracefully to plain text.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { type Language } from './codeSnippets';
 import { SafeHtmlRenderer } from '@/components/shared/SafeHtmlRenderer';
+import { CODE_THEMES } from '@/lib/docs/themes';
 import {
   getHighlighterForLanguage,
   hasLanguage,
@@ -30,59 +31,58 @@ interface SyntaxHighlighterProps {
   language: Language;
 }
 
-export function SyntaxHighlighter({ code, language }: SyntaxHighlighterProps) {
-  const [html, setHtml] = useState<string>('');
-  const codeRef = useRef(code);
-  const langRef = useRef(language);
+/** Unhighlighted markup, styled by the same `.docs-code .shiki` rules. */
+function plainHtml(code: string): string {
+  const escaped = code
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  return `<pre class="shiki"><code>${escaped}</code></pre>`;
+}
 
-  // Keep refs in sync so the async callback always reads the latest props.
-  codeRef.current = code;
-  langRef.current = language;
+export function SyntaxHighlighter({ code, language }: SyntaxHighlighterProps) {
+  const [highlighted, setHighlighted] = useState<{
+    code: string;
+    language: Language;
+    html: string;
+  } | null>(null);
 
   useEffect(() => {
+    // Languages without a grammar stay on the plain-text rendering.
+    if (!hasLanguage(language)) return;
+
     let cancelled = false;
 
     const highlight = async () => {
       try {
-        // Language the app doesn't know: render as plain text instead of
-        // attempting (and failing) to load a grammar that doesn't exist.
-        if (!hasLanguage(language)) {
-          if (!cancelled) setHtml(`<pre>${code}</pre>`);
-          return;
-        }
-
-        const grammarId = resolveGrammarId(language);
-
         const highlighter = await getHighlighterForLanguage(language);
         if (cancelled) return;
 
-        const result = highlighter.codeToHtml(code, {
-          lang: grammarId,
-          theme: 'github-light',
+        const html = highlighter.codeToHtml(code, {
+          lang: resolveGrammarId(language),
+          themes: CODE_THEMES,
+          defaultColor: false,
         });
-        if (!cancelled) setHtml(result);
+        setHighlighted({ code, language, html });
       } catch (error) {
         console.error('Failed to highlight code:', error);
-        if (!cancelled) setHtml(`<pre>${code}</pre>`);
       }
     };
 
-    highlight();
+    void highlight();
     return () => {
       cancelled = true;
     };
-    // Re-highlight whenever the code or requested language changes.
   }, [code, language]);
 
+  // Ignore a result for a previous snippet so the panel never shows code that
+  // differs from the selected tab (or from what the copy button copies).
+  const isCurrent = highlighted?.code === code && highlighted.language === language;
+
   return (
-    <div className="rounded-xl overflow-x-auto bg-white dark:bg-slate-950">
-      <SafeHtmlRenderer
-        className="text-sm font-mono leading-relaxed p-5"
-        html={html || `<pre>${code}</pre>`}
-        style={{
-          colorScheme: 'light',
-        }}
-      />
-    </div>
+    <SafeHtmlRenderer
+      className="docs-code"
+      html={isCurrent ? highlighted.html : plainHtml(code)}
+    />
   );
 }
