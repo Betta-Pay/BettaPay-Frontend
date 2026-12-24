@@ -189,7 +189,7 @@ function ErrorBanner({ message, hasStaleData }: ErrorBannerProps) {
 // SystemHealthCard — the exported component
 // ---------------------------------------------------------------------------
 
-export function SystemHealthCard() {
+export function SystemHealthCard({ className }: { className?: string }) {
   const { data, loading, error, lastSuccessAt, refresh } = useSystemHealth();
 
   // Determine overall section status for ARIA live region
@@ -197,9 +197,12 @@ export function SystemHealthCard() {
   const hasDegraded = data?.services.some((s) => s.status === "degraded");
 
   return (
-    <Card className="col-span-3 bg-card border shadow-sm">
-      <CardHeader className="flex flex-row items-center justify-between pb-3">
-        <CardTitle>System Health</CardTitle>
+    <Card className={cn("bg-card border shadow-sm min-w-0", className)}>
+      <CardHeader className="flex flex-row items-start justify-between gap-3 pb-3">
+        <div className="space-y-1">
+          <CardTitle className="text-base sm:text-lg">System Health</CardTitle>
+          <p className="text-xs text-muted-foreground">Live status of core platform services.</p>
+        </div>
 
         <div className="flex items-center gap-2">
           {/* Last-success timestamp */}
