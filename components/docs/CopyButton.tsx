@@ -10,6 +10,8 @@ interface CopyButtonProps {
   /** Accessible label (defaults to "Copy"). */
   label?: string;
   className?: string;
+  /** Called after each attempt, e.g. to raise a toast. */
+  onResult?: (ok: boolean) => void;
 }
 
 /**
@@ -40,11 +42,12 @@ async function copyToClipboard(text: string): Promise<boolean> {
 }
 
 /** Small copy-to-clipboard button shared by every code surface in the docs. */
-export function CopyButton({ value, label = 'Copy', className }: CopyButtonProps) {
+export function CopyButton({ value, label = 'Copy', className, onResult }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
     const ok = await copyToClipboard(value);
+    onResult?.(ok);
     if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -62,7 +65,7 @@ export function CopyButton({ value, label = 'Copy', className }: CopyButtonProps
       )}
     >
       {copied ? (
-        <Check className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
+        <Check className="h-3.5 w-3.5 text-status-ok" aria-hidden="true" />
       ) : (
         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
       )}

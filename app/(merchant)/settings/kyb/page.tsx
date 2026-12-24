@@ -2,6 +2,9 @@
 
 import { useAuthStore } from "@/lib/store/authStore";
 import { KybDocumentsPanel } from "@/components/kyc/KybDocumentsPanel";
+import { SettingsBackLink } from "@/components/settings/SettingsBackLink";
+import { PageHeader } from "@/components/shared";
+import { Alert, AlertDescription } from "@/components/ui";
 
 /**
  * `/settings/kyb` — the merchant's business verification page (issue #458).
@@ -15,14 +18,13 @@ export default function KybSettingsPage() {
     user?.id ?? (user as { merchantId?: string } | null)?.merchantId ?? "";
 
   return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="text-xl font-semibold text-foreground">Business verification</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Upload and track your KYB documents. Verification unlocks settlement
-          rule configuration and higher limits.
-        </p>
-      </header>
+    <div className="space-y-8 pb-8">
+      <PageHeader
+        breadcrumb={<SettingsBackLink />}
+        eyebrow="Account"
+        title="Business verification"
+        description="Upload and track your KYB documents. Verification unlocks settlement rule configuration and higher limits."
+      />
 
       {merchantId ? (
         <KybDocumentsPanel
@@ -31,9 +33,9 @@ export default function KybSettingsPage() {
           allowSimulatedReview
         />
       ) : (
-        <p className="text-sm text-muted-foreground">
-          Sign in to manage your verification documents.
-        </p>
+        <Alert variant="info">
+          <AlertDescription>Sign in to manage your verification documents.</AlertDescription>
+        </Alert>
       )}
     </div>
   );

@@ -1,18 +1,30 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertTriangle, Clock3, Laptop, MapPin, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Clock3, Laptop, MapPin, ShieldCheck, Smartphone } from 'lucide-react';
 import { useAuthSessions } from '@/lib/api/hooks';
 import { useNotify } from '@/lib/hooks/useNotify';
-import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui';
 import {
+  Alert,
+  AlertDescription,
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  Skeleton,
 } from '@/components/ui';
+import { EmptyState } from '@/components/shared/EmptyState';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { SettingsBackLink } from '@/components/settings/SettingsBackLink';
 import type { AuthSession } from '@/lib/types';
 
 function formatDate(value: string): string {
@@ -31,33 +43,30 @@ function SessionRow({
 }) {
   const isRevoked = session.status === 'revoked';
   const isExpired = session.status === 'expired';
+  const DeviceIcon = /iphone|ipad|android|mobile/i.test(session.device) ? Smartphone : Laptop;
 
   return (
-    <div className="flex flex-col gap-4 border-b border-border p-4 last:border-b-0 sm:flex-row sm:items-center sm:justify-between">
+    <li className="flex flex-col gap-4 rounded-xl border border-border p-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 items-start gap-3">
-        <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted">
-          <Laptop className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+          <DeviceIcon className="size-4 text-muted-foreground" aria-hidden="true" />
         </div>
-        <div className="min-w-0 space-y-1">
+        <div className="min-w-0 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="truncate text-sm font-semibold text-foreground">{session.device}</p>
-            {session.isCurrent && (
-              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
-                This device
-              </span>
-            )}
+            <p className="break-words text-sm font-semibold text-foreground">{session.device}</p>
+            {session.isCurrent && <Badge variant="success">This device</Badge>}
             {(isRevoked || isExpired) && (
-              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+              <Badge variant={isRevoked ? 'error' : 'neutral'}>
                 {isRevoked ? 'Revoked' : 'Expired'}
-              </span>
+              </Badge>
             )}
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              <MapPin className="h-3.5 w-3.5" aria-hidden="true" /> {session.ipAddress}
+            <span className="inline-flex items-center gap-1 break-all">
+              <MapPin className="size-3.5 shrink-0" aria-hidden="true" /> {session.ipAddress}
             </span>
             <span className="inline-flex items-center gap-1">
-              <Clock3 className="h-3.5 w-3.5" aria-hidden="true" /> Last active {formatDate(session.lastActivityAt)}
+              <Clock3 className="size-3.5 shrink-0" aria-hidden="true" /> Last active {formatDate(session.lastActivityAt)}
             </span>
             <span>Expires {formatDate(session.expiresAt)}</span>
             {session.revokedAt && <span>Revoked {formatDate(session.revokedAt)}</span>}
@@ -68,14 +77,13 @@ function SessionRow({
       {!session.isCurrent && !isRevoked && !isExpired && (
         <Button
           variant="destructive"
-          size="sm"
           onClick={() => onRevoke(session)}
-          className="self-start sm:self-auto"
+          className="w-full sm:w-auto"
         >
           Revoke session
         </Button>
       )}
-    </div>
+    </li>
   );
 }
 
@@ -98,53 +106,57 @@ export default function SessionsPage() {
 
   return (
     <div className="space-y-8 pb-8">
-      <div>
-        <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-primary">Account</p>
-        <h1 className="flex items-center gap-3 text-3xl font-bold text-foreground">
-          <ShieldCheck className="h-7 w-7" aria-hidden="true" /> Sessions
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Review where your account is signed in and remove access from devices you do not recognize.
-        </p>
-      </div>
+      <PageHeader
+        breadcrumb={<SettingsBackLink />}
+        eyebrow="Account"
+        title="Sessions"
+        description="Review where your account is signed in and remove access from devices you do not recognize."
+      />
 
       {error && (
-        <div role="alert" className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
+        <Alert variant="error">
+          <AlertTriangle aria-hidden="true" />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Active sessions</CardTitle>
+          <CardTitle>Active sessions</CardTitle>
           <CardDescription>These devices currently have access to your account.</CardDescription>
         </CardHeader>
-        <CardContent className="p-0">
+        <CardContent>
           {isLoading ? (
-            <p className="p-4 text-sm text-muted-foreground">Loading sessions...</p>
+            <div role="status" aria-label="Loading sessions" className="space-y-3">
+              <Skeleton className="h-20 w-full rounded-xl" />
+              <Skeleton className="h-20 w-full rounded-xl" />
+            </div>
           ) : data.active.length === 0 ? (
-            <p className="p-4 text-sm text-muted-foreground">No active sessions found.</p>
+            <EmptyState compact icon={ShieldCheck} title="No active sessions found." />
           ) : (
-            data.active.map((session) => (
-              <SessionRow key={session.id} session={session} onRevoke={setSessionToRevoke} />
-            ))
+            <ul className="space-y-3">
+              {data.active.map((session) => (
+                <SessionRow key={session.id} session={session} onRevoke={setSessionToRevoke} />
+              ))}
+            </ul>
           )}
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Session history</CardTitle>
+          <CardTitle>Session history</CardTitle>
           <CardDescription>Revoked and expired sessions are kept here for review.</CardDescription>
         </CardHeader>
-        <CardContent className="p-0">
+        <CardContent>
           {data.history.length === 0 ? (
-            <p className="p-4 text-sm text-muted-foreground">No revoked or expired sessions.</p>
+            <EmptyState compact icon={Clock3} title="No revoked or expired sessions." />
           ) : (
-            data.history.map((session) => (
-              <SessionRow key={session.id} session={session} onRevoke={setSessionToRevoke} />
-            ))
+            <ul className="space-y-3">
+              {data.history.map((session) => (
+                <SessionRow key={session.id} session={session} onRevoke={setSessionToRevoke} />
+              ))}
+            </ul>
           )}
         </CardContent>
       </Card>

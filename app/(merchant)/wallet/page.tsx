@@ -6,7 +6,7 @@ import {
   Card,
   CardContent,
 } from "@/components/ui/card";
-import { Button } from "@/components/ui";
+import { Badge, Button, buttonVariants } from "@/components/ui";
 import { Skeleton } from "@/components/ui";
 import {
   Copy,
@@ -16,6 +16,7 @@ import {
   Globe,
   QrCode,
   LogOut,
+  Check,
   CheckCircle2,
   AlertCircle,
 } from "lucide-react";
@@ -27,7 +28,7 @@ import { useWalletStore } from "@/lib/store/walletStore";
 import { getStellarExplorerAccountUrl } from "@/lib/utils/explorer";
 import { formatNumber } from "@/lib/utils/format";
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui";
 import { AccountPicker } from "@/components/wallet/AccountPicker";
@@ -35,6 +36,19 @@ import { AccountPicker } from "@/components/wallet/AccountPicker";
 const WalletActivityHistory = dynamic(() => import('@/components/wallet/WalletActivityHistory').then(m => ({ default: m.WalletActivityHistory })), {
   loading: () => <Skeleton className="h-64 rounded-xl" />,
 });
+
+const NETWORK_LABELS: Record<string, string> = {
+  testnet: "Testnet",
+  public: "Mainnet",
+  futurenet: "Futurenet",
+};
+
+/** Full Stellar precision (7 decimals) so dust never reads as 0.00. */
+const formatBalance = (balance: string) =>
+  formatNumber(parseFloat(balance), undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 7,
+  });
 
 export default function WalletPage() {
   const { user } = useAuthStore();
@@ -57,6 +71,10 @@ export default function WalletPage() {
   const { success, error: notifyError } = useNotify();
   const [balancesError, setBalancesError] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<ReturnType<typeof setTimeout>>();
+
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
 
   const isWalletLinked = Boolean(walletAddress || isConnected);
   const address = walletAddress ?? (isConnected ? user?.id : "") ?? "";
@@ -79,12 +97,18 @@ export default function WalletPage() {
     }
   };
 
-  const handleCopy = useCallback(() => {
-    if (address) {
-      navigator.clipboard.writeText(address);
+  const handleCopy = useCallback(async () => {
+    if (!address) return;
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopied(true);
+      clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopied(false), 2000);
       success("Address copied to clipboard");
+    } catch {
+      notifyError("Failed to copy address");
     }
-  }, [address, success]);
+  }, [address, success, notifyError]);
 
   const handleRefresh = useCallback(async () => {
     try {
@@ -124,7 +148,7 @@ export default function WalletPage() {
           throw new Error(currentError);
         }
         success(
-          `Switched to ${nextNetwork === 'public' ? 'Mainnet' : nextNetwork.charAt(0).toUpperCase() + nextNetwork.slice(1)}`
+          `Switched to ${NETWORK_LABELS[nextNetwork]}`
         );
       } catch (err) {
         setNetwork(prevNetwork);
@@ -156,10 +180,10 @@ export default function WalletPage() {
     <div className="space-y-8 pb-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold tracking-widest text-primary uppercase mb-1">
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Stellar Wallet
           </p>
-          <h1 className="text-3xl font-bold text-foreground">My Wallet</h1>
+          <h1 className="font-heading text-2xl font-bold text-foreground sm:text-3xl">My Wallet</h1>
           <p className="text-muted-foreground text-sm mt-1">
             Your non-custodial Stellar wallet for receiving crypto payments.
           </p>
@@ -171,9 +195,9 @@ export default function WalletPage() {
             value={network}
             onValueChange={(val) => val && handleNetworkChange(val as 'testnet' | 'public' | 'futurenet')}
           >
-            <SelectTrigger className="w-[140px] bg-card border-border">
-              <Globe className="w-3.5 h-3.5 mr-2 text-primary" />
-              <SelectValue />
+            <SelectTrigger aria-label="Stellar network" className="w-[150px] bg-card">
+              <Globe className="size-4 text-muted-foreground" aria-hidden="true" />
+              <SelectValue>{NETWORK_LABELS[network] ?? network}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="testnet">Testnet</SelectItem>
@@ -184,27 +208,16 @@ export default function WalletPage() {
 
           {/* Freighter Connect / Disconnect */}
           {isConnected ? (
-            <Button
-              variant="outline"
-              onClick={disconnect}
-              className="text-xs border-destructive/30 text-destructive hover:bg-destructive/10"
-            >
-              <LogOut className="w-3.5 h-3.5 mr-1.5" /> Disconnect
+            <Button variant="destructive" onClick={disconnect}>
+              <LogOut aria-hidden="true" /> Disconnect
             </Button>
           ) : (
-            <Button
-              onClick={handleConnectFreighter}
-              className="text-xs bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
-            >
-              <Wallet className="w-3.5 h-3.5 mr-1.5" /> Connect Freighter
+            <Button onClick={handleConnectFreighter} className="font-semibold">
+              <Wallet aria-hidden="true" /> Connect Freighter
             </Button>
           )}
 
-          <Button
-            variant="outline"
-            className="text-xs"
-            onClick={() => setBalancesError(true)}
-          >
+          <Button variant="ghost" onClick={() => setBalancesError(true)}>
             Simulate Error
           </Button>
         </div>
@@ -214,13 +227,13 @@ export default function WalletPage() {
       {activeBalanceError && (
         <div
           role="alert"
-          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-950 dark:text-amber-200"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-status-warn-border bg-status-warn-bg text-status-warn"
         >
           <div className="flex items-center gap-2.5">
-            <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+            <AlertCircle className="size-5 shrink-0" aria-hidden="true" />
             <div>
               <p className="text-sm font-semibold">Horizon balance refresh failed</p>
-              <p className="text-xs text-amber-900/80 dark:text-amber-300/80 mt-0.5">
+              <p className="mt-0.5 text-xs">
                 {activeBalanceError}. Displayed balances may be stale or unavailable.
               </p>
             </div>
@@ -230,9 +243,9 @@ export default function WalletPage() {
             variant="outline"
             onClick={handleRefresh}
             disabled={loading}
-            className="border-amber-500/40 text-amber-950 dark:text-amber-100 hover:bg-amber-500/20 text-xs self-start sm:self-auto h-8 px-3 font-semibold"
+            className="self-start border-status-warn-border bg-card font-semibold text-status-warn hover:bg-background hover:text-status-warn sm:self-auto"
           >
-            <RefreshCcw className={cn("w-3.5 h-3.5 mr-1.5", loading && "animate-spin")} />
+            <RefreshCcw className={cn(loading && "animate-spin motion-reduce:animate-none")} aria-hidden="true" />
             Retry
           </Button>
         </div>
@@ -240,7 +253,7 @@ export default function WalletPage() {
 
       {/* Explicit Disconnected Prompt when no wallet is linked */}
       {!isWalletLinked ? (
-        <Card className="border border-dashed border-border bg-card/60 shadow-sm rounded-2xl">
+        <Card className="rounded-2xl border-dashed">
           <CardContent className="py-12">
             <EmptyState
               icon={Wallet}
@@ -257,114 +270,121 @@ export default function WalletPage() {
         <>
 
       {/* Wallet Card */}
-      <div className="relative rounded-2xl overflow-hidden bg-foreground p-4 sm:p-6 text-background shadow-xl">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-primary/10 rounded-full -mr-20 -mt-20 blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-48 h-48 bg-blue-500/10 rounded-full -ml-16 -mb-16 blur-3xl pointer-events-none" />
-
-        <div className="relative">
-          <div className="flex items-center justify-between mb-8">
-            <div className="flex items-center gap-2">
+      <section
+        aria-label="Connected wallet"
+        className="overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-card"
+      >
+        <div className="h-1 bg-primary" aria-hidden="true" />
+        <div className="space-y-6 p-4 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
               <Image
                 src="/logo.png"
                 alt="BettaPay Logo"
                 width={32}
                 height={32}
-                className="w-8 h-8 rounded-lg object-contain bg-background/10"
+                className="size-8 rounded-lg object-contain"
               />
-              <span className="font-bold text-lg">BettaPay</span>
+              <span className="font-heading text-lg font-semibold">BettaPay</span>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs bg-background/10 px-3 py-1 rounded-full font-mono uppercase">
-                Stellar {network === 'public' ? 'Mainnet' : network === 'futurenet' ? 'Futurenet' : 'Testnet'}
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={network === "public" ? "info" : "neutral"}>
+                Stellar {NETWORK_LABELS[network] ?? network}
+              </Badge>
               {isConnected && (
-                <span className="text-xs bg-emerald-500/20 text-emerald-300 px-2.5 py-1 rounded-full font-medium inline-flex items-center gap-1">
-                  <CheckCircle2 className="w-3 h-3" /> Connected
-                </span>
+                <Badge variant="success">
+                  <CheckCircle2 aria-hidden="true" /> Connected
+                </Badge>
               )}
             </div>
           </div>
 
-          {primaryBalance && !loading && (
-            <div className="mb-6">
-              <p className="text-xs text-background/50 uppercase tracking-wider mb-1">
-                {primaryBalance.assetCode} Balance
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {primaryBalance ? `${primaryBalance.assetCode} Balance` : "Wallet"}
+            </p>
+            {primaryBalance ? (
+              <p className="mt-1 text-3xl font-bold tabular-nums tracking-tight [overflow-wrap:anywhere] sm:text-4xl">
+                {formatBalance(primaryBalance.balance)}{" "}
+                <span className="text-lg font-normal text-muted-foreground">
+                  {primaryBalance.assetCode}
+                </span>
               </p>
-              <p className="text-4xl font-bold">
-                {formatNumber(parseFloat(primaryBalance.balance), undefined, {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 7,
-                })}{" "}
-                <span className="text-lg font-normal text-background/60">{primaryBalance.assetCode}</span>
-              </p>
-            </div>
-          )}
+            ) : loading ? (
+              <div role="status" aria-label="Loading balance" className="mt-1">
+                <Skeleton className="h-10 w-48" />
+              </div>
+            ) : (
+              <p className="mt-1 text-xl font-semibold">Multi-Asset Non-Custodial Wallet</p>
+            )}
+          </div>
 
-          {loading && (
-            <div className="mb-6">
-              <p className="text-xs text-background/50 uppercase tracking-wider mb-1">
-                Loading...
+          <div className="flex flex-col gap-4 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground">Wallet Address</p>
+              <p className="mt-0.5 font-mono text-sm tabular-nums" title={address || undefined}>
+                {shortAddress || "Not connected"}
               </p>
-              <p className="text-4xl font-bold">
-                <Skeleton className="h-10 w-48 bg-background/20 inline-block" />
-              </p>
-            </div>
-          )}
-
-          {!primaryBalance && !loading && (
-            <div className="mb-6">
-              <p className="text-xs text-background/50 uppercase tracking-wider mb-1">
-                Wallet
-              </p>
-              <p className="text-2xl font-bold text-background/60">
-                Multi-Asset Non-Custodial Wallet
-              </p>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-xs text-background/50 mb-1">Wallet Address</p>
-              <p className="font-mono text-xs sm:text-sm text-background/80 break-all">{shortAddress || "Not connected"}</p>
             </div>
             <div className="flex items-center gap-2">
               <Button
-                onClick={handleCopy}
-                variant="ghost"
-                aria-label="Copy wallet address"
-                className="min-h-[44px] min-w-[44px] p-0 rounded-lg bg-background/10 hover:bg-background/20 text-primary-foreground"
+                onClick={() => setQrOpen(true)}
+                aria-label="Show QR code"
+                className="flex-1 font-semibold sm:flex-none"
               >
-                <Copy className="w-3.5 h-3.5" />
+                <QrCode aria-hidden="true" /> Receive
               </Button>
               <Button
-                onClick={() => setQrOpen(true)}
-                variant="ghost"
-                aria-label="Show QR code"
-                className="min-h-[44px] min-w-[44px] p-0 rounded-lg bg-background/10 hover:bg-background/20 text-primary-foreground"
+                onClick={handleCopy}
+                variant="outline"
+                size="icon"
+                aria-label="Copy wallet address"
               >
-                <QrCode className="w-3.5 h-3.5" />
+                {copied ? (
+                  <Check className="text-status-ok" aria-hidden="true" />
+                ) : (
+                  <Copy aria-hidden="true" />
+                )}
+              </Button>
+              <Button
+                onClick={handleRefresh}
+                variant="outline"
+                size="icon"
+                aria-label="Refresh balances"
+                disabled={loading}
+              >
+                <RefreshCcw
+                  className={cn(loading && "animate-spin motion-reduce:animate-none")}
+                  aria-hidden="true"
+                />
               </Button>
               <a
                 href={getStellarExplorerAccountUrl(address, network)}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="View on Stellar Expert"
-                className="min-h-[44px] min-w-[44px] p-0 rounded-lg bg-background/10 hover:bg-background/20 text-primary-foreground flex items-center justify-center transition-colors"
+                className={cn(buttonVariants({ variant: "outline", size: "icon" }))}
               >
-                <ExternalLink className="w-3.5 h-3.5" />
+                <ExternalLink aria-hidden="true" />
               </a>
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Account Picker for multi-account sessions */}
       <AccountPicker />
 
       {/* Reconnecting Banner */}
       {isReconnecting && (
-        <div className="flex items-center gap-2 px-4 py-2 rounded-lg border border-yellow-200 bg-yellow-50 dark:border-yellow-800 dark:bg-yellow-950/30 text-xs sm:text-sm text-yellow-800 dark:text-yellow-300 animate-pulse">
-          <RefreshCcw className="w-3.5 h-3.5 animate-spin" />
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-xl border border-status-warn-border bg-status-warn-bg px-4 py-2 text-sm text-status-warn"
+        >
+          <RefreshCcw
+            className="size-4 shrink-0 animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
           <span>Reconnecting... Retrying to fetch balances</span>
         </div>
       )}
@@ -381,7 +401,7 @@ export default function WalletPage() {
 
       {/* Empty State */}
       {!loading && !error && balances.length === 0 && address && (
-        <Card className="border border-border bg-card shadow-sm">
+        <Card className="rounded-2xl">
           <CardContent>
             <EmptyState
               icon={Wallet}
@@ -395,70 +415,75 @@ export default function WalletPage() {
         </Card>
       )}
 
-      {/* Balances Grid */}
-      {!loading && balances.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {balances.map((asset) => (
-            <Card
-              key={`${asset.assetCode}${asset.assetIssuer || ''}`}
-              className="border border-border bg-card shadow-sm hover:border-primary/50 transition-colors"
-            >
-              <CardContent className="p-4">
-                <div className="flex items-start justify-between mb-2">
-                  <div>
-                    <p className="text-sm font-bold text-foreground">
-                      {asset.assetCode}
+      {/* Balances stay visible while refreshing; the store clears them on account/network change. */}
+      {balances.length > 0 && (
+        <section aria-labelledby="asset-balances-heading" aria-busy={loading} className="space-y-3">
+          <h2
+            id="asset-balances-heading"
+            className="font-heading text-base font-semibold text-foreground"
+          >
+            Asset balances
+          </h2>
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {balances.map((asset) => (
+              <li key={`${asset.assetCode}${asset.assetIssuer || ''}`}>
+                <Card className="h-full rounded-2xl">
+                  <CardContent className="flex h-full flex-col justify-between gap-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-foreground">{asset.assetCode}</p>
+                        {asset.assetIssuer && (
+                          <p
+                            className="mt-0.5 text-xs text-muted-foreground"
+                            title={asset.assetIssuer}
+                          >
+                            Issuer:{" "}
+                            <span className="font-mono">
+                              {asset.assetIssuer.substring(0, 8)}...{asset.assetIssuer.slice(-6)}
+                            </span>
+                          </p>
+                        )}
+                      </div>
+                      {asset.assetCode === 'USDC' && <Badge variant="success">Stable</Badge>}
+                      {asset.assetCode === 'XLM' && <Badge variant="info">Native</Badge>}
+                    </div>
+                    <p className="text-2xl font-bold tabular-nums text-foreground [overflow-wrap:anywhere]">
+                      {formatBalance(asset.balance)}
                     </p>
-                    {asset.assetIssuer && (
-                      <p className="text-xs text-muted-foreground break-all mt-0.5" title={asset.assetIssuer}>
-                        Issuer: {asset.assetIssuer.substring(0, 8)}...{asset.assetIssuer.slice(-6)}
-                      </p>
-                    )}
-                  </div>
-                  {asset.assetCode === 'USDC' && (
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full text-emerald-600 bg-emerald-50">
-                      Stable
-                    </span>
-                  )}
-                  {asset.assetCode === 'XLM' && (
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full text-primary bg-primary/10">
-                      Native
-                    </span>
-                  )}
-                </div>
-                <p className="text-2xl font-bold text-foreground">
-                  {formatNumber(parseFloat(asset.balance), undefined, {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 7,
-                  })}
-                </p>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+                  </CardContent>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {/* QR Code Dialog */}
       <Dialog open={qrOpen} onOpenChange={setQrOpen}>
-        <DialogContent className="sm:max-w-xs bg-card border-border text-center">
+        <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Stellar Address QR</DialogTitle>
-            <DialogDescription>Scan to transfer Stellar assets</DialogDescription>
+            <DialogTitle>Receive payment</DialogTitle>
+            <DialogDescription>
+              Scan with a Stellar wallet set to {NETWORK_LABELS[network] ?? network}. Only send
+              Stellar assets to this address.
+            </DialogDescription>
           </DialogHeader>
-          <div className="flex flex-col items-center py-4 space-y-4">
-            <div className="w-48 h-48 bg-white rounded-xl flex items-center justify-center border border-border p-2">
+          <div className="flex flex-col items-center gap-4">
+            {/* Fixed white in both themes: scanners need dark modules on a light quiet zone. */}
+            <div className="rounded-2xl border border-border bg-white p-4">
               <QRCodeSVG
                 value={address ? `web+stellar:pay?destination=${address}` : ''}
-                size={160}
+                size={192}
                 level="M"
-                includeMargin={false}
+                title="Stellar address QR code"
               />
             </div>
-            <p className="text-xs text-muted-foreground font-mono break-all max-w-full">
+            <p className="w-full break-all rounded-xl border border-border bg-background p-3 text-center font-mono text-xs text-foreground">
               {address}
             </p>
-            <Button variant="outline" className="w-full" onClick={handleCopy}>
-              Copy Address
+            <Button className="w-full font-semibold" onClick={handleCopy}>
+              {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+              {copied ? "Copied" : "Copy Address"}
             </Button>
           </div>
         </DialogContent>

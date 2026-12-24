@@ -17,10 +17,19 @@
 
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui';
-import { Skeleton } from '@/components/ui';
-import { cn } from '@/lib/utils';
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Progress,
+  Skeleton,
+  Toggle,
+} from '@/components/ui';
 import { kybQueryKeys, useMerchantKyb } from '@/lib/kyc/api';
 import { KYB_STATUS_META } from '@/lib/kyc/status';
 import { KYB_DOC_TYPES, REQUIRED_KYB_DOC_TYPES } from '@/lib/kyc/types';
@@ -58,21 +67,26 @@ function KybDocumentsPanelBody({
   return (
     <div className="space-y-4">
       {/* Status summary */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-          <span className="sr-only">Document Status:</span>
-          <span className="text-sm font-medium text-foreground">Verification status</span>
-          {!isLoading && <KybStatusBadge status={kyb.kybStatus} />}
+      <div className="space-y-3 rounded-xl border border-border bg-muted p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <ShieldCheck className="size-4 text-muted-foreground" aria-hidden="true" />
+            <span className="text-sm font-medium text-foreground">Verification status</span>
+            {!isLoading && <KybStatusBadge status={kyb.kybStatus} />}
+          </div>
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {requiredUploaded}/{REQUIRED_KYB_DOC_TYPES.length} required documents
+          </span>
         </div>
-        <span className="text-xs text-muted-foreground">
-          {requiredUploaded}/{REQUIRED_KYB_DOC_TYPES.length} required documents
-        </span>
+        <Progress
+          value={(requiredUploaded / REQUIRED_KYB_DOC_TYPES.length) * 100}
+          label="Required documents uploaded"
+          variant={requiredUploaded === REQUIRED_KYB_DOC_TYPES.length ? 'success' : 'default'}
+        />
+        {!isLoading && (
+          <p className="text-xs text-muted-foreground">{statusMeta.description}</p>
+        )}
       </div>
-
-      {!isLoading && (
-        <p className="text-xs text-muted-foreground">{statusMeta.description}</p>
-      )}
 
       {/* Submission-level rejection */}
       {kyb.kybStatus === 'rejected' && kyb.rejectionReason && (
@@ -93,15 +107,16 @@ function KybDocumentsPanelBody({
       )}
 
       {allowSimulatedReview && (
-        <label className="flex items-center gap-2 rounded-lg border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
-          <input
-            type="checkbox"
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+          <span>Simulate a reviewer rejection on my next upload (testing aid)</span>
+          <Toggle
+            size="sm"
+            hideLabel
             checked={simulateReject}
-            onChange={(e) => setSimulateReject(e.target.checked)}
-            className="h-3.5 w-3.5"
+            label="Simulate a reviewer rejection on my next upload"
+            onCheckedChange={setSimulateReject}
           />
-          Simulate a reviewer rejection on my next upload (testing aid)
-        </label>
+        </div>
       )}
 
       {/* Document slots */}
@@ -171,9 +186,9 @@ export function KybDocumentsPanel({
   }
 
   return (
-    <Card className={cn('border border-border bg-card shadow-sm')}>
+    <Card>
       <CardHeader>
-        <CardTitle className="text-base font-semibold text-foreground">
+        <CardTitle>
           Business verification (KYB)
         </CardTitle>
         <CardDescription>

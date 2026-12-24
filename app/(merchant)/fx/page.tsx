@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import {
   Card,
@@ -10,15 +10,19 @@ import {
   CardDescription,
   Skeleton,
   Input,
+  Label,
+  Badge,
 } from "@/components/ui";
 import { Button } from "@/components/ui";
-import { ErrorBoundary, ErrorDisplay } from "@/components/shared";
+import { EmptyState, ErrorBoundary, ErrorDisplay } from "@/components/shared";
 import {
   RefreshCcw,
   TrendingUp,
   TrendingDown,
   ArrowRightLeft,
   ArrowRight,
+  ArrowUpDown,
+  Coins,
   CheckCircle2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -30,6 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { formatDate, formatFiat, formatNumber, formatRate } from "@/lib/utils/format";
 import { useRates } from "@/lib/api/hooks";
 import { useRateAlertStore } from "@/lib/store/rateAlertStore";
 import { RateAlertsPanel } from "@/components/fx/RateAlertsPanel";
@@ -47,6 +52,33 @@ const FxRateChart = dynamic(() => import("@/components/charts/FxRateChart"), {
   loading: () => <Skeleton className="h-[240px] w-full rounded-xl" />,
 });
 
+const SOURCE_ASSETS = ["USDC", "EURC", "XLM"] as const;
+const CHART_PAIRS = ["USDC/NGN", "EURC/NGN"] as const;
+const FEE_PERCENT = 0.5;
+const FEE_RATE = FEE_PERCENT / 100;
+
+const isUsableRate = (rate: unknown): rate is number =>
+  typeof rate === "number" && Number.isFinite(rate) && rate > 0;
+
+const parseAmount = (value: string) => Math.max(0, parseFloat(value) || 0);
+
+/** Plain string for a number input: fixed precision, no trailing zeros or exponent. */
+const toInputValue = (value: number, decimals: number) =>
+  value > 0 ? value.toFixed(decimals).replace(/\.?0+$/, "") : "";
+
+function RateChange({ change, className }: { change: number; className?: string }) {
+  if (!Number.isFinite(change)) return null;
+  const isDown = change < 0;
+  const Icon = isDown ? TrendingDown : TrendingUp;
+  return (
+    <Badge variant={isDown ? "error" : "success"} className={cn("tabular-nums", className)}>
+      <Icon aria-hidden="true" />
+      {change > 0 ? "+" : ""}
+      {formatNumber(change, undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%
+    </Badge>
+  );
+}
+
 function FxRatesSkeleton() {
   return (
     <div
@@ -57,72 +89,57 @@ function FxRatesSkeleton() {
       className="space-y-6"
     >
       <div className="grid gap-6 lg:grid-cols-12">
-        <Card
-          data-testid="fx-rate-skeleton-card"
-          className="lg:col-span-7 border border-border bg-card shadow-sm rounded-2xl overflow-hidden"
-        >
-          <CardContent className="p-6 space-y-6">
-            <div className="flex items-center justify-between">
-              <Skeleton className="h-3 w-52" />
-              <Skeleton className="h-4 w-24 rounded" />
-            </div>
-            <Skeleton className="h-12 w-64 max-w-full" />
-            <div className="grid grid-cols-3 gap-3 pt-4 border-t border-border/60">
-              {[0, 1, 2].map((i) => (
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-7">
+          <Card data-testid="fx-rate-skeleton-card" className="rounded-2xl">
+            <CardContent className="space-y-6 sm:px-6 sm:py-2">
+              <div className="space-y-2">
+                <Skeleton className="h-3 w-52 max-w-full" />
+                <Skeleton className="h-12 w-64 max-w-full" />
+              </div>
+              <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-3">
+                {[0, 1, 2].map((i) => (
+                  <Skeleton key={i} className="h-12 w-full rounded-xl sm:h-16" />
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+          <Card data-testid="fx-rate-skeleton-card" className="flex-1 rounded-2xl">
+            <CardHeader>
+              <Skeleton className="h-5 w-48" />
+              <Skeleton className="h-3 w-56 max-w-full" />
+            </CardHeader>
+            <CardContent className="grid gap-3 sm:grid-cols-2">
+              {[0, 1, 2, 3].map((i) => (
                 <Skeleton key={i} className="h-16 w-full rounded-xl" />
               ))}
-            </div>
-          </CardContent>
-        </Card>
-        <Card
-          data-testid="fx-rate-skeleton-card"
-          className="lg:col-span-5 border border-border bg-card shadow-sm rounded-2xl"
-        >
-          <CardHeader className="pb-3 space-y-2">
+            </CardContent>
+          </Card>
+        </div>
+        <Card data-testid="fx-rate-skeleton-card" className="rounded-2xl lg:col-span-5">
+          <CardHeader>
             <Skeleton className="h-5 w-48" />
-            <Skeleton className="h-3 w-56" />
+            <Skeleton className="h-3 w-56 max-w-full" />
           </CardHeader>
-          <CardContent className="space-y-4 pt-0">
-            <div className="space-y-2">
-              <Skeleton className="h-3 w-24" />
-              <div className="flex gap-2">
-                <Skeleton className="h-11 flex-1 rounded-xl" />
-                <Skeleton className="h-11 w-[110px] rounded-xl" />
+          <CardContent className="space-y-4">
+            {[0, 1].map((i) => (
+              <div key={i} className="space-y-2">
+                <Skeleton className="h-3 w-24" />
+                <Skeleton className="h-12 w-full rounded-lg" />
               </div>
-            </div>
-            <Skeleton className="h-28 w-full rounded-xl" />
-            <Skeleton className="h-11 w-full rounded-xl" />
-          </CardContent>
-        </Card>
-      </div>
-      <div className="grid gap-6 lg:grid-cols-7">
-        <Card
-          data-testid="fx-rate-skeleton-card"
-          className="lg:col-span-4 border border-border bg-card shadow-sm rounded-2xl"
-        >
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <Skeleton className="h-5 w-56" />
-            <Skeleton className="h-8 w-40 rounded-xl" />
-          </CardHeader>
-          <CardContent>
-            <Skeleton className="h-[240px] w-full rounded-xl" />
-          </CardContent>
-        </Card>
-        <Card
-          data-testid="fx-rate-skeleton-card"
-          className="lg:col-span-3 border border-border bg-card shadow-sm rounded-2xl"
-        >
-          <CardHeader className="space-y-2">
-            <Skeleton className="h-5 w-48" />
-            <Skeleton className="h-3 w-56" />
-          </CardHeader>
-          <CardContent className="space-y-2.5">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-14 w-full rounded-xl" />
             ))}
+            <Skeleton className="h-28 w-full rounded-xl" />
+            <Skeleton className="h-11 w-full rounded-lg" />
           </CardContent>
         </Card>
       </div>
+      <Card data-testid="fx-rate-skeleton-card" className="rounded-2xl">
+        <CardHeader>
+          <Skeleton className="h-5 w-56" />
+        </CardHeader>
+        <CardContent>
+          <Skeleton className="h-[240px] w-full rounded-xl" />
+        </CardContent>
+      </Card>
     </div>
   );
 }
@@ -135,8 +152,8 @@ export default function FxRatesPage() {
     isFetching: ratesFetching,
     error: ratesError,
     refetch,
+    updatedAt,
   } = useRates();
-  const [lastRefresh] = useState("Just now");
   const notify = useNotify();
   const {
     alerts,
@@ -145,15 +162,14 @@ export default function FxRatesPage() {
     evaluate,
   } = useRateAlertStore();
 
-  const currentRate =
-    typeof primaryRate === "number" && Number.isFinite(primaryRate)
-      ? primaryRate
-      : 1585;
+  // `null` when the feed has no usable USDC/NGN rate: nothing on this page may
+  // quote, convert or trigger alerts against a made-up number.
+  const currentRate = isUsableRate(primaryRate) ? primaryRate : null;
   const hasRates = Array.isArray(ratesData) && ratesData.length > 0;
   const showRatesSkeleton = ratesLoading || (ratesFetching && !hasRates);
 
   // Selected active chart pair
-  const [activeChartPair, setActiveChartPair] = useState<"USDC/NGN" | "EURC/NGN">("USDC/NGN");
+  const [activeChartPair, setActiveChartPair] = useState<(typeof CHART_PAIRS)[number]>("USDC/NGN");
 
   // Restore alerts from the backend on boot
   useEffect(() => {
@@ -162,7 +178,7 @@ export default function FxRatesPage() {
 
   // Evaluate alerts on rate update
   useEffect(() => {
-    if (!currentRate || isNaN(currentRate)) return;
+    if (currentRate === null) return;
     if (alerts.length === 0) return;
 
     if (alerts.some((a) => a.synced && a.enabled)) {
@@ -187,62 +203,100 @@ export default function FxRatesPage() {
     });
   }, [currentRate, alerts, markAlertTriggered, notify, evaluate]);
 
-  // Conversion calculator state
-  const [convertAmount, setConvertAmount] = useState("1000");
+  const ratesBoard = (ratesData ?? []).filter((r) => isUsableRate(r.rate));
+  const primaryPair = ratesBoard.find((r) => r.from === "USDC" && r.to === "NGN");
+
+  // Conversion calculator state. Only the side last edited is stored; the other
+  // is derived, so the two fields can never disagree when the rate moves.
+  const [entry, setEntry] = useState<{ side: "send" | "receive"; value: string }>({
+    side: "send",
+    value: "1000",
+  });
   const [fromCurrency, setFromCurrency] = useState("USDC");
   const [isExecuting, setIsExecuting] = useState(false);
+  const [receipt, setReceipt] = useState("");
   const [conversionSuccess, setConversionSuccess] = useState(false);
+  const executeTimer = useRef<ReturnType<typeof setTimeout>>();
 
-  const rawInput = parseFloat(convertAmount) || 0;
-  const feePercent = 0.5;
-  const feeUsdc = rawInput * (feePercent / 100);
-  const netUsdc = Math.max(0, rawInput - feeUsdc);
-  const estimatedOutputNgn = currentRate ? netUsdc * currentRate : 0;
+  useEffect(() => () => clearTimeout(executeTimer.current), []);
+
+  const quoteRate =
+    fromCurrency === "USDC"
+      ? currentRate
+      : (ratesBoard.find((r) => r.from === fromCurrency && r.to === "NGN")?.rate ?? null);
+
+  const netRate = quoteRate === null ? null : quoteRate * (1 - FEE_RATE);
+  const entered = parseAmount(entry.value);
+  const sendAmount = entry.side === "send" ? entered : netRate ? entered / netRate : 0;
+  const receiveAmount = entry.side === "receive" ? entered : netRate ? entered * netRate : 0;
+  const feeAmount = sendAmount * FEE_RATE;
+
+  const sendValue = entry.side === "send" ? entry.value : toInputValue(sendAmount, 7);
+  const receiveValue = entry.side === "receive" ? entry.value : toInputValue(receiveAmount, 2);
+
+  const formatAsset = (amount: number) =>
+    `${formatNumber(amount, undefined, { minimumFractionDigits: 2, maximumFractionDigits: 7 })} ${fromCurrency}`;
 
   const handleExecuteConversion = () => {
-    if (rawInput <= 0) {
+    if (sendAmount <= 0) {
       notify.error("Please enter a valid amount to convert");
       return;
     }
+    // Snapshot the quote so the receipt matches what was submitted even if the
+    // rate refreshes meanwhile.
+    const summary = `${formatAsset(sendAmount)} to ${formatFiat(receiveAmount, "NGN")}`;
     setIsExecuting(true);
-    setTimeout(() => {
+    executeTimer.current = setTimeout(() => {
       setIsExecuting(false);
+      setReceipt(summary);
       setConversionSuccess(true);
-      notify.success(
-        `Successfully converted ${convertAmount} ${fromCurrency} to ₦${estimatedOutputNgn.toLocaleString(undefined, { maximumFractionDigits: 0 })} NGN`
-      );
+      notify.success(`Successfully converted ${summary}`);
     }, 1000);
   };
 
   return (
     <div className="space-y-8 pb-10">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold tracking-widest text-primary uppercase font-mono">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Soroban FX Protocol
             </span>
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-              Live Stellar Oracle
-            </span>
+            <Badge variant="success">Live Stellar Oracle</Badge>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-heading font-bold text-foreground mt-1">
+          <h1 className="mt-1 font-heading text-2xl font-bold text-foreground sm:text-3xl">
             FX & Real-Time Conversions
           </h1>
-          <p className="text-muted-foreground text-xs sm:text-sm mt-1 max-w-2xl">
+          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
             Institutional-grade crypto-to-fiat exchange rates, guaranteed settlement quotes, and automated target execution triggers.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-3">
+          {updatedAt ? (
+            <span className="text-xs tabular-nums text-muted-foreground">
+              Updated{" "}
+              <time dateTime={new Date(updatedAt).toISOString()}>
+                {formatDate(updatedAt, undefined, {
+                  hour: "numeric",
+                  minute: "2-digit",
+                  second: "2-digit",
+                })}
+              </time>
+            </span>
+          ) : null}
           <Button
             variant="outline"
             onClick={refetch}
-            disabled={showRatesSkeleton}
-            className="border-border rounded-xl h-9 px-3.5 text-xs font-semibold text-muted-foreground hover:text-foreground"
+            disabled={showRatesSkeleton || ratesFetching}
+            aria-busy={ratesFetching || undefined}
           >
-            <RefreshCcw className="w-3.5 h-3.5 mr-1.5" /> Refresh Rates
+            <RefreshCcw
+              className={cn(ratesFetching && "animate-spin motion-reduce:animate-none")}
+              aria-hidden="true"
+            />
+            Refresh Rates
           </Button>
         </div>
       </div>
@@ -257,227 +311,254 @@ export default function FxRatesPage() {
         <FxRatesSkeleton />
       ) : (
         <>
-          {/* Primary Rate & Instant Conversion Studio */}
+          {/* Live rates beside the instant converter */}
           <div className="grid gap-6 lg:grid-cols-12">
-            {/* Primary Market Card */}
-            <Card className="lg:col-span-7 border border-primary/25 bg-gradient-to-br from-amber-50/70 via-card to-card dark:from-amber-950/20 dark:via-card dark:to-card shadow-sm rounded-2xl flex flex-col justify-between overflow-hidden">
-              <CardContent className="p-6 relative space-y-6">
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground font-mono">
+            <div className="flex min-w-0 flex-col gap-6 lg:col-span-7">
+              {/* Primary Market Card */}
+              <Card className="rounded-2xl">
+                <CardContent className="space-y-6 sm:px-6 sm:py-2">
+                  <div>
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Spot Rate · Stellar Anchor Feed
-                    </span>
-                    <span className="text-[10px] font-mono text-muted-foreground bg-muted/60 px-2 py-0.5 rounded border border-border/50">
-                      Updated {lastRefresh}
-                    </span>
-                  </div>
-
-                  <div className="flex items-baseline gap-3">
-                    {ratesLoading ? (
-                      <p className="text-4xl sm:text-5xl font-heading font-bold text-foreground animate-pulse">
-                        Loading...
+                    </h2>
+                    <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-2">
+                      <p className="font-heading text-4xl font-bold tabular-nums tracking-tight text-foreground sm:text-5xl">
+                        {currentRate === null ? "Unavailable" : formatRate(currentRate, "NGN")}
+                        {currentRate !== null && (
+                          <span className="ml-2 font-sans text-lg font-normal text-muted-foreground">
+                            / USDC
+                          </span>
+                        )}
                       </p>
-                    ) : (
-                      <p className="text-4xl sm:text-5xl font-heading font-bold text-foreground tabular-nums tracking-tight">
-                        ₦{currentRate.toLocaleString()}
-                        <span className="text-lg font-sans font-normal text-muted-foreground ml-2">
-                          / USDC
-                        </span>
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* 24h High/Low and Trend stats */}
-                <div className="grid grid-cols-3 gap-3 pt-4 border-t border-border/60">
-                  <div className="p-3 rounded-xl bg-card border border-border/70 space-y-1">
-                    <span className="text-[10px] uppercase font-semibold text-muted-foreground block font-mono">
-                      24h Change
-                    </span>
-                    <div className="flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                      <TrendingUp className="w-3.5 h-3.5" />
-                      <span>+1.64%</span>
+                      {primaryPair && <RateChange change={primaryPair.change} className="self-center" />}
                     </div>
                   </div>
 
-                  <div className="p-3 rounded-xl bg-card border border-border/70 space-y-1">
-                    <span className="text-[10px] uppercase font-semibold text-muted-foreground block font-mono">
-                      24h High
-                    </span>
-                    <span className="text-xs font-bold text-foreground font-mono">
-                      ₦1,620.00
-                    </span>
-                  </div>
+                  {/* Spread between the spot rate and what a merchant receives */}
+                  <dl className="grid gap-3 border-t border-border pt-4 sm:grid-cols-3">
+                    {[
+                      {
+                        label: `Rate after ${FEE_PERCENT}% fee`,
+                        value: currentRate === null ? "—" : formatRate(currentRate * (1 - FEE_RATE), "NGN"),
+                      },
+                      {
+                        label: "Spread per USDC",
+                        value: currentRate === null ? "—" : formatRate(currentRate * FEE_RATE, "NGN"),
+                      },
+                      {
+                        label: "₦1,000 buys",
+                        value:
+                          currentRate === null
+                            ? "—"
+                            : `${formatNumber(1000 / currentRate, undefined, { minimumFractionDigits: 4, maximumFractionDigits: 4 })} USDC`,
+                      },
+                    ].map(({ label, value }) => (
+                      <div
+                        key={label}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background p-3 sm:block sm:space-y-1"
+                      >
+                        <dt className="text-xs text-muted-foreground">{label}</dt>
+                        <dd className="text-sm font-semibold tabular-nums text-foreground">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </CardContent>
+              </Card>
 
-                  <div className="p-3 rounded-xl bg-card border border-border/70 space-y-1">
-                    <span className="text-[10px] uppercase font-semibold text-muted-foreground block font-mono">
-                      24h Low
-                    </span>
-                    <span className="text-xs font-bold text-foreground font-mono">
-                      ₦1,565.00
-                    </span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+              <Card className="flex-1 rounded-2xl">
+                <CardHeader>
+                  <CardTitle>Cross-Border Anchor Pairs</CardTitle>
+                  <CardDescription>Live rates on African payment corridors</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {ratesBoard.length === 0 ? (
+                    <EmptyState
+                      icon={Coins}
+                      compact
+                      title="No live pairs"
+                      description="Currency pairs will appear here once the rate feed publishes them."
+                    />
+                  ) : (
+                    <ul aria-label="Live currency pairs" className="grid gap-3 sm:grid-cols-2">
+                      {ratesBoard.map((pair) => (
+                        <li
+                          key={`${pair.from}-${pair.to}`}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-border p-3 transition-colors hover:bg-muted"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-foreground">
+                              {pair.from}/{pair.to}
+                            </p>
+                            <p className="text-xs text-muted-foreground">1 {pair.from}</p>
+                          </div>
+                          <div className="flex flex-col items-end gap-1">
+                            <p className="text-sm font-semibold tabular-nums text-foreground">
+                              {formatRate(pair.rate, pair.to)}
+                            </p>
+                            <RateChange change={pair.change} />
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
 
             {/* Instant Conversion & Fee Transparency Studio */}
-            <Card className="lg:col-span-5 border border-border bg-card shadow-sm rounded-2xl">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
-                  <ArrowRightLeft className="w-4 h-4 text-primary" /> Instant FX Quote & Swap
+            <Card className="rounded-2xl lg:col-span-5">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <ArrowRightLeft className="size-4 text-muted-foreground" aria-hidden="true" />
+                  Instant FX Quote & Swap
                 </CardTitle>
-                <CardDescription>
-                  Preview real-time rates with zero hidden spread
-                </CardDescription>
+                <CardDescription>Edit either amount; the other updates instantly</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4 pt-0">
+              <CardContent className="space-y-4">
                 <div className="space-y-2">
-                  <label className="text-xs font-semibold text-foreground">You Convert</label>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      type="number"
-                      value={convertAmount}
-                      onChange={(e) => setConvertAmount(e.target.value)}
-                      className="h-11 border-input rounded-xl bg-muted/40 font-bold font-mono text-lg"
-                    />
-                    <Select
-                      value={fromCurrency}
-                      onValueChange={(val) => val && setFromCurrency(val)}
-                    >
-                      <SelectTrigger className="w-[110px] h-11 border-border rounded-xl font-semibold">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="USDC">USDC</SelectItem>
-                        <SelectItem value="EURC">EURC</SelectItem>
-                        <SelectItem value="XLM">XLM</SelectItem>
-                      </SelectContent>
-                    </Select>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="fx-send">You convert</Label>
+                    <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2">
+                      <Input
+                        id="fx-send"
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        step="any"
+                        placeholder="0"
+                        value={sendValue}
+                        disabled={isExecuting}
+                        onChange={(e) => setEntry({ side: "send", value: e.target.value })}
+                        inputSize="lg"
+                        numeric
+                        className="font-semibold"
+                      />
+                      <Select
+                        value={fromCurrency}
+                        disabled={isExecuting}
+                        onValueChange={(val) => val && setFromCurrency(val)}
+                      >
+                        <SelectTrigger
+                          size="lg"
+                          aria-label="Currency to convert"
+                          className="w-full font-semibold"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {SOURCE_ASSETS.map((asset) => (
+                            <SelectItem key={asset} value={asset}>
+                              {asset}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-center" aria-hidden="true">
+                    <span className="flex size-8 items-center justify-center rounded-full border border-border bg-background text-muted-foreground">
+                      <ArrowUpDown className="size-4" />
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="fx-receive">You receive</Label>
+                    <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2">
+                      <Input
+                        id="fx-receive"
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        step="any"
+                        placeholder="0"
+                        value={receiveValue}
+                        disabled={isExecuting || quoteRate === null}
+                        onChange={(e) => setEntry({ side: "receive", value: e.target.value })}
+                        inputSize="lg"
+                        numeric
+                        className="font-semibold"
+                      />
+                      <span className="flex h-12 items-center rounded-lg border border-border bg-muted px-3 text-sm font-semibold text-foreground">
+                        NGN
+                      </span>
+                    </div>
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-muted/40 border border-border/60 space-y-2 text-xs">
-                  <div className="flex justify-between text-muted-foreground">
-                    <span>Spot Oracle Rate</span>
-                    <span className="font-semibold text-foreground font-mono">
-                      ₦{currentRate.toLocaleString()} / {fromCurrency}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-muted-foreground">
-                    <span>Anchor Protocol Fee ({feePercent}%)</span>
-                    <span className="font-semibold text-foreground font-mono">
-                      ${feeUsdc.toFixed(2)} {fromCurrency}
-                    </span>
-                  </div>
-                  <div className="flex justify-between font-bold text-foreground pt-2 border-t border-border/60">
-                    <span>Estimated Receive</span>
-                    <span className="text-primary text-sm font-mono">
-                      ₦{estimatedOutputNgn.toLocaleString(undefined, { maximumFractionDigits: 0 })} NGN
-                    </span>
-                  </div>
-                </div>
+                {quoteRate === null ? (
+                  <p
+                    role="status"
+                    className="rounded-xl border border-status-warn-border bg-status-warn-bg p-3 text-xs text-status-warn"
+                  >
+                    No live {fromCurrency}/NGN rate is available right now, so this conversion can&apos;t be quoted.
+                  </p>
+                ) : (
+                  <dl className="space-y-2 rounded-xl border border-border bg-background p-3.5 text-xs">
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">Spot oracle rate</dt>
+                      <dd className="text-right font-semibold tabular-nums text-foreground">
+                        {formatRate(quoteRate, "NGN")} / {fromCurrency}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">Anchor protocol fee ({FEE_PERCENT}%)</dt>
+                      <dd className="text-right font-semibold tabular-nums text-foreground">
+                        {formatAsset(feeAmount)}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3 border-t border-border pt-2 text-sm font-semibold text-foreground">
+                      <dt>Estimated receive</dt>
+                      <dd className="text-right tabular-nums">{formatFiat(receiveAmount, "NGN")}</dd>
+                    </div>
+                  </dl>
+                )}
 
                 <Button
                   onClick={handleExecuteConversion}
-                  disabled={isExecuting || !currentRate}
-                  className="w-full bg-primary hover:bg-primary-hover text-primary-foreground font-semibold rounded-xl h-11 text-xs shadow-button"
+                  disabled={quoteRate === null}
+                  loading={isExecuting}
+                  loadingText="Executing Soroban Swap..."
+                  className="w-full font-semibold"
                 >
-                  {isExecuting ? "Executing Soroban Swap..." : "Execute Conversion"}
-                  <ArrowRight className="w-4 h-4 ml-1.5" />
+                  Execute Conversion
+                  <ArrowRight aria-hidden="true" />
                 </Button>
               </CardContent>
             </Card>
           </div>
 
-          {/* Interactive Chart & Market Pairs */}
-          <div className="grid gap-6 lg:grid-cols-7">
-            <Card className="lg:col-span-4 border border-border bg-card shadow-sm rounded-2xl">
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-base font-semibold text-foreground">
-                  {activeChartPair} &mdash; 7-Day Market Trend
-                </CardTitle>
-                <div className="flex items-center gap-1 bg-muted/60 p-1 rounded-xl text-xs font-semibold">
-                  <button
-                    onClick={() => setActiveChartPair("USDC/NGN")}
+          <Card className="rounded-2xl">
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <CardTitle>{activeChartPair} &mdash; Market Trend</CardTitle>
+              <div
+                role="group"
+                aria-label="Chart currency pair"
+                className="inline-flex items-center rounded-lg border border-border bg-muted p-0.5"
+              >
+                {CHART_PAIRS.map((pair) => (
+                  <Button
+                    key={pair}
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    aria-pressed={activeChartPair === pair}
+                    onClick={() => setActiveChartPair(pair)}
                     className={cn(
-                      "px-2.5 py-1 rounded-lg transition-all",
-                      activeChartPair === "USDC/NGN"
-                        ? "bg-card text-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground"
+                      activeChartPair === pair && "bg-card text-foreground shadow-xs hover:bg-card",
                     )}
                   >
-                    USDC/NGN
-                  </button>
-                  <button
-                    onClick={() => setActiveChartPair("EURC/NGN")}
-                    className={cn(
-                      "px-2.5 py-1 rounded-lg transition-all",
-                      activeChartPair === "EURC/NGN"
-                        ? "bg-card text-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    EURC/NGN
-                  </button>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <ErrorBoundary>
-                  <FxRateChart height={240} />
-                </ErrorBoundary>
-              </CardContent>
-            </Card>
-
-            <Card className="lg:col-span-3 border border-border bg-card shadow-sm rounded-2xl">
-              <CardHeader>
-                <CardTitle className="text-base font-semibold text-foreground">
-                  Cross-Border Anchor Pairs
-                </CardTitle>
-                <CardDescription>Live spreads on African payment corridors</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-2.5">
-                {[
-                  { from: "USDC", to: "NGN", rate: "₦1,585.00", change: "+1.64%", trend: "up" },
-                  { from: "EURC", to: "NGN", rate: "₦1,720.50", change: "+0.85%", trend: "up" },
-                  { from: "USDC", to: "KES", rate: "KSh 132.40", change: "-0.22%", trend: "down" },
-                  { from: "USDC", to: "GHS", rate: "GH₵ 15.60", change: "+0.15%", trend: "up" },
-                ].map((pair) => (
-                  <div
-                    key={`${pair.from}-${pair.to}`}
-                    className="flex items-center justify-between p-3 rounded-xl border border-border/70 hover:bg-muted/40 transition-colors"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-xs font-bold text-primary font-mono">
-                        {pair.from}
-                      </div>
-                      <div>
-                        <p className="text-xs font-bold text-foreground">
-                          {pair.from}/{pair.to}
-                        </p>
-                        <p className="text-[11px] font-mono text-muted-foreground">{pair.rate}</p>
-                      </div>
-                    </div>
-                    <span
-                      className={cn(
-                        "text-[11px] font-mono font-bold px-2 py-0.5 rounded-full flex items-center gap-1",
-                        pair.trend === "up"
-                          ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                          : "bg-destructive/10 text-destructive"
-                      )}
-                    >
-                      {pair.trend === "up" ? (
-                        <TrendingUp className="w-3 h-3" />
-                      ) : (
-                        <TrendingDown className="w-3 h-3" />
-                      )}
-                      {pair.change}
-                    </span>
-                  </div>
+                    {pair}
+                  </Button>
                 ))}
-              </CardContent>
-            </Card>
-          </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <ErrorBoundary>
+                <FxRateChart height={240} pairLabel={activeChartPair} />
+              </ErrorBoundary>
+            </CardContent>
+          </Card>
         </>
       )}
 
@@ -485,18 +566,16 @@ export default function FxRatesPage() {
 
       {/* Success Dialog */}
       <Dialog open={conversionSuccess} onOpenChange={setConversionSuccess}>
-        <DialogContent className="sm:max-w-xs text-center">
-          <DialogHeader>
-            <div className="w-12 h-12 rounded-full bg-emerald-500/15 text-emerald-600 flex items-center justify-center mx-auto mb-2">
-              <CheckCircle2 className="w-6 h-6" />
+        <DialogContent className="text-center sm:max-w-xs">
+          <DialogHeader className="items-center pe-0 text-center">
+            <div className="mb-2 flex size-12 items-center justify-center rounded-full border border-status-ok-border bg-status-ok-bg text-status-ok">
+              <CheckCircle2 className="size-6" aria-hidden="true" />
             </div>
             <DialogTitle>Conversion Executed</DialogTitle>
-            <DialogDescription>
-              Converted {convertAmount} {fromCurrency} to ₦{estimatedOutputNgn.toLocaleString(undefined, { maximumFractionDigits: 0 })} NGN.
-            </DialogDescription>
+            <DialogDescription className="tabular-nums">Converted {receipt}.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button className="w-full bg-primary text-primary-foreground font-semibold" onClick={() => setConversionSuccess(false)}>
+            <Button className="w-full font-semibold" onClick={() => setConversionSuccess(false)}>
               Done
             </Button>
           </DialogFooter>

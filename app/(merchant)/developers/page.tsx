@@ -1,34 +1,26 @@
 "use client";
 import { useState, useCallback, useRef, useEffect } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import {
+  Button,
   Card,
+  CardAction,
   CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
-  CardDescription,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  Label,
+  NetworkTooltip,
+  Skeleton,
 } from "@/components/ui";
-import { Button } from "@/components/ui";
-import { Input } from "@/components/ui";
-import { Skeleton } from "@/components/ui";
-import { NetworkTooltip } from "@/components/ui";
-import {
-  Copy,
-  Check,
-  Eye,
-  EyeOff,
-  Plus,
-  Key,
-  Globe,
-  BookOpen,
-  Code2,
-  Terminal,
-  Trash2,
-  RefreshCcw,
-  ShieldAlert,
-} from "lucide-react";
-import { useNotify } from "@/lib/hooks/useNotify";
-import { apiClient } from "@/lib/api/axios";
 import {
   Select,
   SelectContent,
@@ -36,20 +28,24 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { BookOpen, Code2, Globe, Key, Plus, RefreshCcw, Terminal } from "lucide-react";
+import { EmptyState, PageHeader } from "@/components/shared";
+import { useNotify } from "@/lib/hooks/useNotify";
+import { apiClient } from "@/lib/api/axios";
 import { useOfflineStore } from "@/lib/store/offlineStore";
+import { cn } from "@/lib/utils";
+import { STATUS_TONE_BADGE, type StatusTone } from "@/lib/status/palette";
+import { ApiKeyCard, type ApiKey } from "@/components/developers/ApiKeyCard";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui";
-import { Label } from "@/components/ui";
+  KeyEnvironmentBadge,
+  environmentFromPrefix,
+  type KeyEnvironment,
+} from "@/components/developers/KeyEnvironmentBadge";
+import { KeySecretDialog } from "@/components/developers/KeySecretDialog";
+import { RevokeKeyDialog } from "@/components/developers/RevokeKeyDialog";
 import { RateLimitDisplay } from "@/components/developers/RateLimitDisplay";
 import { WebhookTester } from "@/components/developers/WebhookTester";
 import { SignatureVerifier } from "@/components/developers/SignatureVerifier";
-import { KeyUsagePanel } from "@/components/developers/KeyUsagePanel";
 
 const CodeExample = dynamic(
   () =>
@@ -61,7 +57,7 @@ const CodeExample = dynamic(
   },
 );
 
-const initialKeys = [
+const initialKeys: ApiKey[] = [
   {
     id: "key_01",
     name: "Production Key",
@@ -84,9 +80,76 @@ const initialKeys = [
   },
 ];
 
+const QUICK_LINKS: {
+  icon: typeof Globe;
+  label: string;
+  desc: string;
+  href: string;
+  tone: StatusTone;
+}[] = [
+  {
+    icon: BookOpen,
+    label: "API Reference",
+    desc: "Full REST API specifications",
+    href: "/docs/api",
+    tone: "warn",
+  },
+  {
+    icon: Globe,
+    label: "Webhooks",
+    desc: "Real-time event subscriptions",
+    href: "/docs#webhook-integration",
+    tone: "info",
+  },
+  {
+    icon: Code2,
+    label: "SDK Libraries",
+    desc: "Node.js, Python, PHP, Go",
+    href: "/sdks",
+    tone: "ok",
+  },
+];
+
+const ENVIRONMENT_LABELS: Record<KeyEnvironment, string> = {
+  test: "Sandbox (bp_test_)",
+  live: "Live (bp_live_)",
+};
+
+const SANDBOX_ENDPOINTS = [
+  { label: "Sandbox Endpoint URL", url: "https://sandbox.api.bettapay.io/v1" },
+  { label: "Stellar Testnet Horizon URL", url: "https://horizon-testnet.stellar.org" },
+];
+
+/** Request a key from the API and split the response into row data and secret. */
+async function requestApiKey(
+  name: string,
+  type: KeyEnvironment,
+): Promise<{ apiKey: ApiKey; secret: string }> {
+  const response = await apiClient.post("/api/keys", { name, type });
+  const resData = response?.data?.data || response?.data || {};
+  const secret =
+    resData.key || resData.rawKey || resData.apiKey || resData.secretKey;
+  if (typeof secret !== "string" || !secret.trim()) {
+    throw new Error("The API created the key but did not return its one-time secret. Please contact support before retrying.");
+  }
+  const prefix = resData.prefix || (type === "live" ? "bp_live_" : "bp_test_");
+  return {
+    secret,
+    apiKey: {
+      id: resData.id || `key_${Date.now()}`,
+      name: resData.name || name,
+      prefix,
+      suffix: resData.suffix || `...${secret.slice(-4)}`,
+      created: resData.created || new Date().toISOString().slice(0, 10),
+      lastUsed: resData.lastUsed || "Never",
+      type: resData.type || environmentFromPrefix(prefix),
+      scope: resData.scope || "full",
+    },
+  };
+}
+
 export default function DevelopersPage() {
   const [keys, setKeys] = useState(initialKeys);
-  const [showKey, setShowKey] = useState<string | null>(null);
   const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isOnline = useOfflineStore((s) => s.isOnline);
@@ -107,12 +170,19 @@ export default function DevelopersPage() {
   // Create Key Dialog
   const [isCreateKeyOpen, setIsCreateKeyOpen] = useState(false);
   const [newKeyName, setNewKeyName] = useState("");
-  const [newKeyType, setNewKeyType] = useState<"live" | "test">("test");
+  const [newKeyType, setNewKeyType] = useState<KeyEnvironment>("test");
   const [isCreatingKey, setIsCreatingKey] = useState(false);
 
-  // Success Dialog for Full API Key
-  const [isSuccessDialogOpen, setIsSuccessDialogOpen] = useState(false);
-  const [createdFullKey, setCreatedFullKey] = useState<string | null>(null);
+  // One-time secret returned by create and rotate
+  const [createdSecret, setCreatedSecret] = useState<{
+    secret: string;
+    environment: KeyEnvironment;
+  } | null>(null);
+
+  // Rotate and revoke confirmations
+  const [keyToRotate, setKeyToRotate] = useState<ApiKey | null>(null);
+  const [isRotatingKey, setIsRotatingKey] = useState(false);
+  const [keyToRevoke, setKeyToRevoke] = useState<ApiKey | null>(null);
 
   const handleCopy = useCallback(
     async (text: string, id?: string) => {
@@ -139,277 +209,193 @@ export default function DevelopersPage() {
     },
     [notify],
   );
-  const handleCopyText = handleCopy;
-  const handleCopyKey = useCallback(
-    (key: { id: string; prefix: string; suffix: string }) => {
-      handleCopy(`${key.prefix}${key.suffix}`, key.id);
+  const handleCodeCopy = useCallback(
+    (ok: boolean) => {
+      if (ok) notify.success("Copied to clipboard");
+      else notify.error("Failed to copy to clipboard");
     },
-    [handleCopy],
+    [notify],
   );
 
-  const handleCreateKey = async () => {
-    if (!newKeyName.trim()) {
+  const handleCreateKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = newKeyName.trim();
+    if (!name) {
       notify.error("Please enter a key name");
       return;
     }
 
     setIsCreatingKey(true);
     try {
-      const response = await apiClient.post("/api/keys", {
-        name: newKeyName.trim(),
-        type: newKeyType,
-      });
-
-      const resData = response?.data?.data || response?.data || {};
-      const rawSecret =
-        resData.key || resData.rawKey || resData.apiKey || resData.secretKey;
-      if (typeof rawSecret !== "string" || !rawSecret.trim()) {
-        throw new Error("The API created the key but did not return its one-time secret. Please contact support before retrying.");
-      }
-      const prefix =
-        resData.prefix || (newKeyType === "live" ? "bp_live_" : "bp_test_");
-      const suffix = resData.suffix || `...${rawSecret.slice(-4)}`;
-
-      const createdKey = {
-        id: resData.id || `key_${Date.now()}`,
-        name: resData.name || newKeyName,
-        prefix,
-        suffix,
-        created: resData.created || new Date().toISOString().slice(0, 10),
-        lastUsed: resData.lastUsed || "Never",
-        type: resData.type || newKeyType,
-        scope: resData.scope || "full",
-      };
-
-      setKeys((prev) => [createdKey, ...prev]);
+      const { apiKey, secret } = await requestApiKey(name, newKeyType);
+      setKeys((prev) => [apiKey, ...prev]);
       setIsCreateKeyOpen(false);
       setNewKeyName("");
-
-      setCreatedFullKey(rawSecret);
-      setIsSuccessDialogOpen(true);
+      setCreatedSecret({ secret, environment: apiKey.type });
       notify.success("API key generated successfully");
     } catch (err: unknown) {
-      const errorMsg =
-        err instanceof Error ? err.message : "Failed to generate API key";
-      notify.error(errorMsg);
+      notify.error(err instanceof Error ? err.message : "Failed to generate API key");
     } finally {
       setIsCreatingKey(false);
     }
   };
 
-  const handleRevokeKey = (id: string) => {
-    setKeys(keys.filter((k) => k.id !== id));
+  // Rotation issues a replacement with the same name and environment and leaves
+  // the old key in place, so integrations can switch over before it is revoked.
+  const handleRotateKey = async () => {
+    if (!keyToRotate) return;
+
+    setIsRotatingKey(true);
+    try {
+      const { apiKey, secret } = await requestApiKey(keyToRotate.name, keyToRotate.type);
+      setKeys((prev) => [
+        apiKey,
+        ...prev.map((k) => (k.id === keyToRotate.id ? { ...k, replaced: true } : k)),
+      ]);
+      setKeyToRotate(null);
+      setCreatedSecret({ secret, environment: apiKey.type });
+      notify.success("Replacement key generated");
+    } catch (err: unknown) {
+      notify.error(err instanceof Error ? err.message : "Failed to rotate API key");
+    } finally {
+      setIsRotatingKey(false);
+    }
+  };
+
+  const handleRevokeKey = () => {
+    if (!keyToRevoke) return;
+    setKeys((prev) => prev.filter((k) => k.id !== keyToRevoke.id));
+    setKeyToRevoke(null);
     notify.info("API key revoked");
   };
 
   return (
     <div className="space-y-8 pb-8">
-      <div>
-        <p className="text-xs font-semibold tracking-widest text-primary uppercase mb-1">
-          Integration
-        </p>
-        <h1 className="text-3xl font-bold text-foreground">Developers & API</h1>
-        <p className="text-muted-foreground text-sm mt-1">
-          Manage API keys, inspect webhooks, access sandbox credentials, and
-          integrate SDKs.
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Integration"
+        title="Developers & API"
+        description="Manage API keys, inspect webhooks, access sandbox credentials, and integrate SDKs."
+      />
 
       {/* Quick links */}
-      <div className="grid gap-3 sm:grid-cols-3">
-        {[
-          {
-            icon: BookOpen,
-            label: "API Reference",
-            desc: "Full REST API specifications",
-            color: "amber",
-          },
-          {
-            icon: Globe,
-            label: "Webhooks",
-            desc: "Real-time event subscriptions",
-            color: "blue",
-          },
-          {
-            icon: Code2,
-            label: "SDK Libraries",
-            desc: "Node.js, Python, PHP, Go",
-            color: "emerald",
-          },
-        ].map(({ icon: Icon, label, desc, color }) => (
-          <div
+      <nav aria-label="Developer resources" className="grid gap-3 sm:grid-cols-3">
+        {QUICK_LINKS.map(({ icon: Icon, label, desc, href, tone }) => (
+          <Link
             key={label}
-            className={`flex items-center gap-4 p-4 rounded-xl border cursor-pointer hover:shadow-sm transition-all
-            ${color === "amber" ? "border-primary/30 bg-primary/10 hover:bg-primary/20" : ""}
-            ${color === "blue" ? "border-info/30 bg-info/10 hover:bg-info/20" : ""}
-            ${color === "emerald" ? "border-success/30 bg-success/10 hover:bg-success/20" : ""}
-          `}
+            href={href}
+            className="flex items-center gap-3 rounded-xl border border-border bg-card p-4 shadow-card transition-shadow hover:shadow-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Icon
-              className={`w-5 h-5 ${color === "amber" ? "text-primary" : ""} ${color === "blue" ? "text-info" : ""} ${color === "emerald" ? "text-success" : ""}`}
-            />
-            <div>
-              <p className="text-sm font-semibold text-foreground">{label}</p>
-              <p className="text-xs text-muted-foreground">{desc}</p>
-            </div>
-          </div>
+            <span
+              className={cn(
+                "flex size-9 shrink-0 items-center justify-center rounded-lg border",
+                STATUS_TONE_BADGE[tone],
+              )}
+            >
+              <Icon className="size-4" aria-hidden="true" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-foreground">{label}</span>
+              <span className="block text-xs text-muted-foreground">{desc}</span>
+            </span>
+          </Link>
         ))}
-      </div>
+      </nav>
 
       <RateLimitDisplay />
 
-      {/* Sandbox Credentials Card */}
-      <Card className="border border-border bg-card shadow-sm">
+      {/* API Keys */}
+      <Card>
         <CardHeader>
-          <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-primary" /> Sandbox Credentials &
-            Testnet
+          <CardTitle className="flex items-center gap-2">
+            <Key className="size-4 text-primary" aria-hidden="true" /> API Keys
           </CardTitle>
           <CardDescription>
-            Use these keys to test payment links and SEP-24 anchor flows safely.
+            Authentication tokens for server-to-server API calls. Full secrets are
+            shown once, when a key is created or rotated.
           </CardDescription>
+          <CardAction>
+            <NetworkTooltip show={!isOnline}>
+              <Button
+                size="sm"
+                disabled={!isOnline}
+                aria-disabled={!isOnline}
+                onClick={() => setIsCreateKeyOpen(true)}
+              >
+                <Plus aria-hidden="true" /> New Key
+              </Button>
+            </NetworkTooltip>
+          </CardAction>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="p-4 rounded-xl bg-muted/40 border border-border/60 space-y-1">
-            <p className="text-xs text-muted-foreground uppercase font-bold">
-              Sandbox Endpoint URL
-            </p>
-            <p className="font-mono text-xs text-foreground font-semibold">
-              https://sandbox.api.bettapay.io/v1
-            </p>
-          </div>
-          <div className="p-4 rounded-xl bg-muted/40 border border-border/60 space-y-1">
-            <p className="text-xs text-muted-foreground uppercase font-bold">
-              Stellar Testnet Horizon URL
-            </p>
-            <p className="font-mono text-xs text-foreground font-semibold">
-              https://horizon-testnet.stellar.org
-            </p>
-          </div>
+        <CardContent>
+          {keys.length === 0 ? (
+            <EmptyState
+              compact
+              icon={Key}
+              title="No API keys"
+              description="Create a sandbox key to start testing your integration."
+            />
+          ) : (
+            <ul className="space-y-3">
+              {keys.map((key) => (
+                <ApiKeyCard
+                  key={key.id}
+                  apiKey={key}
+                  copied={copiedKeyId === key.id}
+                  canRotate={isOnline}
+                  onCopy={() => void handleCopy(`${key.prefix}${key.suffix}`, key.id)}
+                  onRotate={() => setKeyToRotate(key)}
+                  onRevoke={() => setKeyToRevoke(key)}
+                />
+              ))}
+            </ul>
+          )}
         </CardContent>
       </Card>
 
-      {/* API Keys */}
-      <Card className="border border-border bg-card shadow-sm">
-        <CardHeader className="flex flex-row items-center justify-between">
-          <div>
-            <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
-              <Key className="w-4 h-4 text-primary" /> API Keys
-            </CardTitle>
-            <CardDescription>
-              Authentication tokens for server-to-server API calls
-            </CardDescription>
-          </div>
-          <NetworkTooltip show={!isOnline}>
-            <Button
-              disabled={!isOnline}
-              aria-disabled={!isOnline}
-              onClick={() => setIsCreateKeyOpen(true)}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl h-9 px-4 text-xs font-semibold"
-            >
-              <Plus className="w-3.5 h-3.5 mr-1.5" /> New Key
-            </Button>
-          </NetworkTooltip>
+      {/* Sandbox Credentials Card */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            <Terminal className="size-4 text-primary" aria-hidden="true" />
+            Sandbox Credentials & Testnet
+            <KeyEnvironmentBadge environment="test" />
+          </CardTitle>
+          <CardDescription>
+            Use these endpoints with a sandbox key to test payment links and SEP-24
+            anchor flows safely.
+          </CardDescription>
         </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-            {keys.map((key) => (
-              <div
-                key={key.id}
-                className="flex items-center gap-4 p-4 rounded-xl border border-border hover:border-border hover:bg-muted/50 transition-all"
-              >
-                <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 text-xs font-bold
-                  ${key.type === "live" ? "bg-success/20 text-success" : "bg-muted text-muted-foreground"}`}
-                >
-                  {key.type === "live" ? "LV" : "TS"}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-foreground">
-                    {key.name}
-                  </p>
-                  <p className="text-xs text-muted-foreground font-mono">
-                    {key.prefix}
-                    {showKey === key.id ? "••••...••••" : "••••••••••••••••"}
-                    {key.suffix}
-                  </p>
-                </div>
-                <div className="hidden sm:flex sm:flex-col sm:items-end sm:gap-2">
-                  <KeyUsagePanel keyId={key.id} />
-                  <div className="text-right">
-                    <p className="text-xs text-muted-foreground">Last used</p>
-                    <p className="text-xs font-medium text-foreground">
-                      {key.lastUsed}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Toggle visibility"
-                    className="min-h-[44px] min-w-[44px] rounded-lg"
-                    onClick={() =>
-                      setShowKey(showKey === key.id ? null : key.id)
-                    }
-                  >
-                    {showKey === key.id ? (
-                      <EyeOff className="w-3.5 h-3.5 text-muted-foreground" />
-                    ) : (
-                      <Eye className="w-3.5 h-3.5 text-muted-foreground" />
-                    )}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Copy API key"
-                    className="min-h-[44px] min-w-[44px] rounded-lg"
-                    onClick={() => handleCopyKey(key)}
-                  >
-                    {copiedKeyId === key.id ? (
-                      <Check className="w-3.5 h-3.5 text-success" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5 text-muted-foreground" />
-                    )}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Revoke API key"
-                    className="min-h-[44px] min-w-[44px] rounded-lg text-muted-foreground hover:text-destructive"
-                    onClick={() => handleRevokeKey(key.id)}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
+        <CardContent className="grid gap-3 md:grid-cols-2">
+          {SANDBOX_ENDPOINTS.map(({ label, url }) => (
+            <div key={label} className="min-w-0 rounded-xl border border-border bg-muted p-4">
+              <p className="text-xs font-medium text-muted-foreground">{label}</p>
+              <p className="mt-1 break-all font-mono text-xs font-semibold text-foreground">
+                {url}
+              </p>
+            </div>
+          ))}
         </CardContent>
       </Card>
 
       {/* Quickstart code */}
-      <CodeExample onCopy={handleCopyText} />
+      <CodeExample onCopyResult={handleCodeCopy} />
 
       {/* Webhook Endpoint URL Config */}
-      <Card className="border border-border bg-card shadow-sm">
+      <Card>
         <CardHeader>
-          <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
-            <Globe className="w-4 h-4 text-primary" /> Webhook Endpoint
+          <CardTitle className="flex items-center gap-2">
+            <Globe className="size-4 text-primary" aria-hidden="true" /> Webhook Endpoint
           </CardTitle>
         </CardHeader>
-        <CardContent className="flex items-center gap-3">
+        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <Input
+            aria-label="Webhook endpoint URL"
+            type="url"
             value={webhookUrl}
             onChange={(e) => setWebhookUrl(e.target.value)}
-            className="flex-1 h-10 border-border rounded-xl text-sm font-mono bg-muted"
+            className="font-mono sm:flex-1"
           />
-          <Button
-            onClick={() => notify.success("Webhook endpoint updated")}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl h-10 px-4 text-sm font-semibold shrink-0"
-          >
-            Save
-          </Button>
+          <Button onClick={() => notify.success("Webhook endpoint updated")}>Save</Button>
         </CardContent>
       </Card>
 
@@ -419,122 +405,113 @@ export default function DevelopersPage() {
 
       {/* New API Key Dialog */}
       <Dialog open={isCreateKeyOpen} onOpenChange={setIsCreateKeyOpen}>
-        <DialogContent className="sm:max-w-[400px]">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Generate API Key</DialogTitle>
             <DialogDescription>
               Create a new API key for backend integrations.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-2">
+          <form onSubmit={handleCreateKey} className="space-y-4">
             <div className="space-y-2">
-              <Label>Key Name</Label>
+              <Label htmlFor="new-key-name">Key Name</Label>
               <Input
+                id="new-key-name"
                 placeholder="e.g. Node.js Payment Worker"
                 value={newKeyName}
                 onChange={(e) => setNewKeyName(e.target.value)}
               />
             </div>
             <div className="space-y-2">
-              <Label>Environment</Label>
+              <Label htmlFor="new-key-environment">Environment</Label>
               <Select
+                items={ENVIRONMENT_LABELS}
                 value={newKeyType}
-                onValueChange={(val) =>
-                  val && setNewKeyType(val as "live" | "test")
-                }
+                onValueChange={(val) => val && setNewKeyType(val as KeyEnvironment)}
               >
-                <SelectTrigger>
+                <SelectTrigger id="new-key-environment" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="test">Testnet (bp_test_)</SelectItem>
-                  <SelectItem value="live">Mainnet Live (bp_live_)</SelectItem>
+                  <SelectItem value="test">{ENVIRONMENT_LABELS.test}</SelectItem>
+                  <SelectItem value="live">{ENVIRONMENT_LABELS.live}</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button
-              variant="ghost"
-              onClick={() => setIsCreateKeyOpen(false)}
-              disabled={isCreatingKey}
-            >
-              Cancel
-            </Button>
-            <Button onClick={handleCreateKey} disabled={isCreatingKey}>
-              {isCreatingKey ? (
-                <>
-                  <RefreshCcw className="w-3.5 h-3.5 mr-2 animate-spin" />{" "}
-                  Generating...
-                </>
-              ) : (
-                "Generate Key"
+              {newKeyType === "live" && (
+                <p className="text-xs text-status-warn">
+                  Live keys move real funds. Use a sandbox key for testing.
+                </p>
               )}
-            </Button>
-          </DialogFooter>
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setIsCreateKeyOpen(false)}
+                disabled={isCreatingKey}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isCreatingKey}>
+                {isCreatingKey && (
+                  <RefreshCcw className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                )}
+                {isCreatingKey ? "Generating..." : "Generate Key"}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
 
-      {/* API Key Created Success Dialog */}
+      {/* Rotate confirmation */}
       <Dialog
-        open={isSuccessDialogOpen}
-        onOpenChange={(open) => {
-          setIsSuccessDialogOpen(open);
-          if (!open) setCreatedFullKey(null);
-        }}
+        open={keyToRotate !== null}
+        onOpenChange={(open) => !open && !isRotatingKey && setKeyToRotate(null)}
       >
-        <DialogContent className="sm:max-w-[450px]">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-foreground">
-              <Key className="w-5 h-5 text-primary" /> Save Your API Key
-            </DialogTitle>
-            <DialogDescription className="text-amber-600 dark:text-amber-400 font-medium pt-1 flex items-start gap-1.5 text-xs">
-              <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-              Please copy your full API key now. For security reasons, it will
-              not be shown again after you close this dialog.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3 py-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">
-                Full API Key
-              </Label>
-              <div className="flex items-center gap-2 p-3 rounded-xl bg-muted border border-border">
-                <code className="flex-1 font-mono text-xs text-foreground break-all select-all">
-                  {createdFullKey}
-                </code>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="shrink-0 h-8 rounded-lg text-xs"
-                  onClick={() => createdFullKey && handleCopy(createdFullKey, "full_key")}
-                >
-                  {copiedKeyId === "full_key" ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 mr-1 text-success" /> Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5 mr-1" /> Copy Key
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button
-              className="w-full bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl"
-              onClick={() => {
-                setIsSuccessDialogOpen(false);
-                setCreatedFullKey(null);
-              }}
-            >
-              Done / I&apos;ve Saved My Key
-            </Button>
-          </DialogFooter>
-        </DialogContent>
+        {keyToRotate && (
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Rotate {keyToRotate.name}?</DialogTitle>
+              <DialogDescription>
+                This generates a replacement key. The current key keeps working until
+                you revoke it, so you can update your integration first.
+              </DialogDescription>
+            </DialogHeader>
+            <KeyEnvironmentBadge environment={keyToRotate.type} />
+            <DialogFooter>
+              <Button
+                variant="ghost"
+                onClick={() => setKeyToRotate(null)}
+                disabled={isRotatingKey}
+              >
+                Cancel
+              </Button>
+              <Button onClick={() => void handleRotateKey()} disabled={isRotatingKey}>
+                {isRotatingKey && (
+                  <RefreshCcw className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                )}
+                {isRotatingKey ? "Generating..." : "Generate replacement"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
       </Dialog>
+
+      <RevokeKeyDialog
+        apiKey={keyToRevoke && { name: keyToRevoke.name, environment: keyToRevoke.type }}
+        onCancel={() => setKeyToRevoke(null)}
+        onConfirm={handleRevokeKey}
+      />
+
+      {createdSecret && (
+        <KeySecretDialog
+          secret={createdSecret.secret}
+          environment={createdSecret.environment}
+          copied={copiedKeyId === "full_key"}
+          onCopy={() => void handleCopy(createdSecret.secret, "full_key")}
+          onClose={() => setCreatedSecret(null)}
+        />
+      )}
     </div>
   );
 }

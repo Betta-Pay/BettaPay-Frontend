@@ -97,9 +97,11 @@ export async function getHighlighterForLanguage(
   ]);
 
   if (!highlighterPromise) {
+    // Keep in step with `CODE_THEMES` (lib/docs/themes.ts); literal paths are
+    // needed for the bundler to split each theme into its own chunk.
     const themes = await Promise.all([
       import('@shikijs/themes/github-light'),
-      import('@shikijs/themes/github-dark'),
+      import('@shikijs/themes/github-dark-default'),
     ]);
     highlighterPromise = shiki.getSingletonHighlighterCore({
       engine: shikiEngine.createJavaScriptRegexEngine({ forgiving: true }),

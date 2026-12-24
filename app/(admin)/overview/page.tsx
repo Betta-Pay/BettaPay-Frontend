@@ -27,12 +27,13 @@ const PlatformVolumeChart = dynamic(
 // Memoised so future additions of state to the parent won't re-render the chart.
 const AdminChartSection = memo(function AdminChartSection() {
   return (
-    <Card className="col-span-4 bg-card border shadow-sm">
-      <CardHeader>
-        <CardTitle>Platform Volume vs Fees</CardTitle>
+    <Card className="md:col-span-4 bg-card border shadow-sm min-w-0">
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base sm:text-lg">Platform Volume vs Fees</CardTitle>
+        <p className="text-xs text-muted-foreground">Gross volume compared with platform fees collected.</p>
       </CardHeader>
-      <CardContent className="pl-2">
-        <div className="mt-4">
+      <CardContent className="pl-0 pr-2 sm:pl-2">
+        <div className="mt-2">
           <ErrorBoundary>
             <PlatformVolumeChart height={300} />
           </ErrorBoundary>
@@ -89,14 +90,17 @@ export default function AdminOverviewPage() {
       {isSampleData && (
         <div
           role="status"
-          className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-warning"
+          className="flex items-start gap-3 rounded-xl border border-status-warn-border bg-status-warn-bg px-4 py-3 text-sm text-status-warn"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>
-            <span className="font-semibold">Sample data.</span> The admin
-            analytics service is unavailable, so the figures below are
-            illustrative placeholders — not real platform metrics.
-          </span>
+          <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-status-warn-bg border border-status-warn-border">
+            <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <div className="space-y-0.5">
+            <p className="font-semibold leading-tight">Sample data</p>
+            <p className="text-xs sm:text-sm leading-relaxed opacity-90">
+              The admin analytics service is unavailable, so the figures below are illustrative placeholders — not real platform metrics.
+            </p>
+          </div>
         </div>
       )}
 
@@ -156,8 +160,7 @@ export default function AdminOverviewPage() {
 
       <div className="grid gap-4 md:grid-cols-7">
         <AdminChartSection />
-
-        <SystemHealthCard />
+        <SystemHealthCard className="md:col-span-3" />
       </div>
     </div>
   );
