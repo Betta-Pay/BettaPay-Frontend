@@ -6,6 +6,9 @@ import { Activity, DollarSign, Users, Zap, SlidersHorizontal } from 'lucide-reac
 import { usePlatformTicker } from '@/lib/hooks/usePlatformTicker';
 import { CurrencyDisplay } from '@/components/shared';
 import { Card, CardContent } from '@/components/ui';
+import { buttonVariants } from '@/components/ui/button';
+import { STATUS_TONE_BADGE, STATUS_TONE_DOT, STATUS_TONE_TEXT } from '@/lib/status/palette';
+import { cn } from '@/lib/utils';
 import Link from 'next/link';
 
 interface PlatformTickerProps {
@@ -36,23 +39,23 @@ export function PlatformTicker({ defaultPollIntervalMs = 3000, className }: Plat
     : { initial: { opacity: 0, y: -6 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.25, ease: 'easeOut' } };
 
   return (
-    <Card className={`border border-primary/20 bg-card/80 backdrop-blur shadow-sm overflow-hidden ${className ?? ''}`}>
+    <Card className={cn('py-0', className)}>
       <CardContent className="p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-4 text-xs font-semibold">
           {/* Live Indicator */}
           <div className="flex items-center gap-2 shrink-0">
             <span className="relative flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+              <span className={cn('absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 motion-reduce:animate-none', STATUS_TONE_DOT.ok)} />
+              <span className={cn('relative inline-flex h-2.5 w-2.5 rounded-full', STATUS_TONE_DOT.ok)} />
             </span>
-            <span className="font-bold tracking-wider text-emerald-600 dark:text-emerald-400 uppercase text-[11px]">
+            <span className={cn('text-[11px] font-bold uppercase tracking-wider', STATUS_TONE_TEXT.ok)}>
               LIVE TICKER
             </span>
             <span className="text-muted-foreground font-mono text-[10px]">
               ({pollRate / 1000}s poll)
             </span>
             {isFetching && (
-              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" title="Updating..." />
+              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse motion-reduce:animate-none" title="Updating..." />
             )}
           </div>
 
@@ -60,8 +63,8 @@ export function PlatformTicker({ defaultPollIntervalMs = 3000, className }: Plat
           <div className="flex flex-wrap items-center gap-6 sm:gap-8 min-w-0">
             {/* Live Volume */}
             <div className="flex items-center gap-2 min-w-0">
-              <div className="p-1.5 rounded-lg bg-primary/10 text-primary shrink-0">
-                <Activity className="w-3.5 h-3.5" />
+              <div className={cn('shrink-0 rounded-lg border p-1.5', STATUS_TONE_BADGE.progress)}>
+                <Activity className="w-3.5 h-3.5" aria-hidden="true" />
               </div>
               <div>
                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">Real-Time Volume</p>
@@ -73,8 +76,8 @@ export function PlatformTicker({ defaultPollIntervalMs = 3000, className }: Plat
 
             {/* Live Fees */}
             <div className="flex items-center gap-2 min-w-0">
-              <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
-                <DollarSign className="w-3.5 h-3.5" />
+              <div className={cn('shrink-0 rounded-lg border p-1.5', STATUS_TONE_BADGE.ok)}>
+                <DollarSign className="w-3.5 h-3.5" aria-hidden="true" />
               </div>
               <div>
                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">Live Fees Generated</p>
@@ -86,8 +89,8 @@ export function PlatformTicker({ defaultPollIntervalMs = 3000, className }: Plat
 
             {/* Active Merchants */}
             <div className="flex items-center gap-2 min-w-0">
-              <div className="p-1.5 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 shrink-0">
-                <Users className="w-3.5 h-3.5" />
+              <div className={cn('shrink-0 rounded-lg border p-1.5', STATUS_TONE_BADGE.info)}>
+                <Users className="w-3.5 h-3.5" aria-hidden="true" />
               </div>
               <div>
                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">Active Merchants</p>
@@ -99,8 +102,8 @@ export function PlatformTicker({ defaultPollIntervalMs = 3000, className }: Plat
 
             {/* TPS / Throughput */}
             <div className="flex items-center gap-2 min-w-0">
-              <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 shrink-0">
-                <Zap className="w-3.5 h-3.5" />
+              <div className={cn('shrink-0 rounded-lg border p-1.5', STATUS_TONE_BADGE.warn)}>
+                <Zap className="w-3.5 h-3.5" aria-hidden="true" />
               </div>
               <div>
                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">Throughput</p>
@@ -112,11 +115,12 @@ export function PlatformTicker({ defaultPollIntervalMs = 3000, className }: Plat
           </div>
 
           {/* Admin Settings Link */}
-          <Link href="/admin/settings" className="shrink-0 ml-auto">
-            <button className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors text-xs">
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Rate Controls</span>
-            </button>
+          <Link
+            href="/admin/settings"
+            className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'ml-auto')}
+          >
+            <SlidersHorizontal aria-hidden="true" />
+            Rate Controls
           </Link>
         </div>
       </CardContent>

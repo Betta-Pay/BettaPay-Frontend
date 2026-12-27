@@ -72,8 +72,8 @@ const DEFAULT_FORMATS: ExportFormat[] = ['csv', 'pdf', 'json'];
  * Serialize a single CSV cell.
  *
  * Numbers and booleans are emitted raw (unquoted) so spreadsheet tools keep
- * them arithmetic-friendly; formula-triggering characters (=, +, -, @, \t, \r)
- * in string values are prefixed with a single quote to neutralize formula injection;
+ * them arithmetic-friendly; formula-triggering characters (=, +, -, @, \t, \r),
+ * including =, +, - and @ behind leading whitespace, in string values are prefixed with a single quote to neutralize formula injection;
  * every other value goes through `escapeCsvField`, which quotes it and doubles
  * embedded quotes so commas, newlines and unicode characters survive a round-trip
  * through Excel / Google Sheets.
@@ -83,7 +83,7 @@ export function serializeCell(value: unknown): string {
     return String(value);
   }
   let str = value == null ? '' : String(value);
-  if (/^[=+\-@\t\r]/.test(str)) {
+  if (/^(?:\s*[=+\-@]|[\t\r])/.test(str)) {
     str = `'${str}`;
   }
   return escapeCsvField(str);

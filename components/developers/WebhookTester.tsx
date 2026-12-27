@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui";
 import { Button } from "@/components/ui";
 import { Input } from "@/components/ui";
@@ -31,7 +31,9 @@ import {
   AlertCircle,
   Copy,
   Clock,
+  RotateCcw,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 const EVENT_TYPES = [
   { value: "payment.completed", label: "payment.completed" },
@@ -81,6 +83,26 @@ const SAMPLE_PAYLOADS: Record<string, JsonValue> = {
   },
 };
 
+const samplePayloadText = (eventType: string) => JSON.stringify(SAMPLE_PAYLOADS[eventType], null, 2);
+
+const CODE_PANE =
+  "rounded-lg border border-code-border bg-code p-3 font-mono text-xs leading-relaxed text-code-foreground";
+
+const isSuccessStatus = (status: number) => status >= 200 && status < 300;
+
+type ParsedPayload = { value: JsonValue; error: null } | { value: null; error: string };
+
+function parsePayload(text: string): ParsedPayload {
+  try {
+    return { value: JSON.parse(text) as JsonValue, error: null };
+  } catch (error: unknown) {
+    return { value: null, error: error instanceof Error ? error.message : "Invalid JSON" };
+  }
+}
+
+/** Text bodies are shown as received; JSON bodies are indented. */
+const formatBody = (body: JsonValue) => (typeof body === "string" ? body : JSON.stringify(body, null, 2));
+
 interface DeliveryLogEntry {
   id: string;
   timestamp: Date;
@@ -103,11 +125,12 @@ export function WebhookTester({
   const [endpointUrl, setEndpointUrl] = useState(initialEndpointUrl);
   const [webhookSecret, setWebhookSecret] = useState(initialWebhookSecret);
   const [selectedEvent, setSelectedEvent] = useState<string>("payment.completed");
+  const [payloadText, setPayloadText] = useState(() => samplePayloadText("payment.completed"));
+  const parsedPayload = useMemo(() => parsePayload(payloadText), [payloadText]);
   const [isSending, setIsSending] = useState(false);
   const [response, setResponse] = useState<{
     status: number;
     statusText: string;
-    isTimeout?: boolean;
     headers: Record<string, string>;
     body: JsonValue;
   } | null>(null);
@@ -131,13 +154,18 @@ export function WebhookTester({
       return;
     }
 
+    if (parsedPayload.error !== null) {
+      notify.error("The payload is not valid JSON");
+      return;
+    }
+
     setIsSending(true);
     setResponse(null);
 
-    const payload = SAMPLE_PAYLOADS[selectedEvent];
+    const payload = parsedPayload.value;
     const bodyString = JSON.stringify(payload);
     const timestamp = Math.floor(Date.now() / 1000).toString();
-    const eventId = (payload as { id?: string })?.id || `evt_${Date.now()}`;
+    const eventId = (payload as { id?: string } | null)?.id || `evt_${Date.now()}`;
 
     try {
       const signature = `sha256=${await signPayload(webhookSecret, timestamp, bodyString)}`;
@@ -173,17 +201,17 @@ export function WebhookTester({
           responseBody = responseText;
         }
       } else {
-        responseBody = responseText || responseStatusCode;
+        responseBody = responseText;
       }
 
       setResponse({
         status: responseStatusCode,
-        statusText: res.statusText || (responseStatusCode >= 200 && responseStatusCode < 300 ? 'OK' : 'Error'),
+        statusText: res.statusText || (isSuccessStatus(responseStatusCode) ? 'OK' : 'Error'),
         headers: responseHeaders,
         body: responseBody,
       });
 
-      const isSuccess = responseStatusCode >= 200 && responseStatusCode < 300;
+      const isSuccess = isSuccessStatus(responseStatusCode);
       setDeliveryLog((prev) => [
         {
           id: `del_${Date.now()}`,
@@ -227,12 +255,17 @@ export function WebhookTester({
     } finally {
       setIsSending(false);
     }
-  }, [endpointUrl, webhookSecret, selectedEvent, notify]);
+  }, [endpointUrl, webhookSecret, selectedEvent, parsedPayload, notify]);
 
   const handleCopyPayload = useCallback(() => {
-    navigator.clipboard.writeText(JSON.stringify(SAMPLE_PAYLOADS[selectedEvent], null, 2));
+    navigator.clipboard.writeText(payloadText);
     notify.success("Payload copied to clipboard");
-  }, [selectedEvent, notify]);
+  }, [payloadText, notify]);
+
+  const handleEventChange = useCallback((eventType: string) => {
+    setSelectedEvent(eventType);
+    setPayloadText(samplePayloadText(eventType));
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -249,31 +282,33 @@ export function WebhookTester({
         <CardContent className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>Webhook Endpoint URL</Label>
+              <Label htmlFor="webhook-endpoint">Webhook Endpoint URL</Label>
               <Input
+                id="webhook-endpoint"
                 value={endpointUrl}
                 onChange={(e) => setEndpointUrl(e.target.value)}
                 placeholder="https://your-app.com/webhooks/bettapay"
-                className="h-10 border-border rounded-xl bg-muted font-mono text-sm"
+                className="font-mono"
               />
             </div>
             <div className="space-y-2">
-              <Label>Webhook Secret</Label>
+              <Label htmlFor="webhook-secret">Webhook Secret</Label>
               <Input
+                id="webhook-secret"
                 type="password"
                 value={webhookSecret}
                 onChange={(e) => setWebhookSecret(e.target.value)}
                 placeholder="whsec_..."
-                className="h-10 border-border rounded-xl bg-muted font-mono text-sm"
+                className="font-mono"
               />
             </div>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-4 items-end">
             <div className="flex-1 space-y-2">
-              <Label>Event Type</Label>
-              <Select value={selectedEvent} onValueChange={(v) => v && setSelectedEvent(v)}>
-                <SelectTrigger className="w-full h-10 border-border rounded-xl bg-muted">
+              <Label htmlFor="webhook-event">Event Type</Label>
+              <Select value={selectedEvent} onValueChange={(v) => v && handleEventChange(v)}>
+                <SelectTrigger id="webhook-event" className="w-full">
                   <SelectValue placeholder="Select event type" />
                 </SelectTrigger>
                 <SelectContent>
@@ -285,8 +320,8 @@ export function WebhookTester({
             </div>
             <Button
               onClick={handleSend}
-              disabled={isSending}
-              className="bg-foreground hover:bg-foreground/90 text-background rounded-xl h-10 px-6 text-sm font-semibold min-w-[140px]"
+              disabled={isSending || parsedPayload.error !== null}
+              className="w-full sm:w-auto"
             >
               {isSending ? (
                 <><RefreshCcw className="w-3.5 h-3.5 mr-2 animate-spin" /> Sending...</>
@@ -297,60 +332,86 @@ export function WebhookTester({
           </div>
 
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label>Payload</Label>
-              <Button variant="ghost" size="sm" className="min-h-[36px] text-xs" onClick={handleCopyPayload}>
-                <Copy className="w-3 h-3 mr-1" /> Copy
-              </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Label htmlFor="webhook-payload">Payload</Label>
+              <Badge variant={parsedPayload.error === null ? "success" : "error"}>
+                {parsedPayload.error === null ? "Valid JSON" : "Invalid JSON"}
+              </Badge>
+              <div className="ml-auto flex gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={payloadText === samplePayloadText(selectedEvent)}
+                  onClick={() => setPayloadText(samplePayloadText(selectedEvent))}
+                >
+                  <RotateCcw aria-hidden="true" /> Reset
+                </Button>
+                <Button variant="ghost" size="sm" onClick={handleCopyPayload}>
+                  <Copy aria-hidden="true" /> Copy
+                </Button>
+              </div>
             </div>
-            <div className="bg-foreground rounded-xl p-4 overflow-x-auto border border-border">
-              <pre className="text-xs text-emerald-400 font-mono leading-relaxed">
-                {JSON.stringify(SAMPLE_PAYLOADS[selectedEvent], null, 2)}
-              </pre>
-            </div>
+            <textarea
+              id="webhook-payload"
+              value={payloadText}
+              onChange={(event) => setPayloadText(event.target.value)}
+              rows={14}
+              spellCheck={false}
+              aria-invalid={parsedPayload.error !== null}
+              aria-describedby="webhook-payload-hint"
+              className={cn(
+                "w-full resize-y focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive",
+                CODE_PANE,
+              )}
+            />
+            <p
+              id="webhook-payload-hint"
+              className={cn("text-xs", parsedPayload.error === null ? "text-muted-foreground" : "text-status-down")}
+            >
+              {parsedPayload.error ?? "Edit the sample to test your own data. It is signed and sent as compact JSON."}
+            </p>
           </div>
 
           {response && (
-            <div className="space-y-4 rounded-xl border border-border bg-muted/30 p-4 animate-in fade-in slide-in-from-top-2 duration-300">
-              <div className="flex items-center gap-2">
-                {response.status >= 200 && response.status < 300 ? (
-                  <CheckCircle2 className="w-5 h-5 text-success" />
-                ) : (
-                  <AlertCircle className="w-5 h-5 text-destructive" />
-                )}
-                <span className="text-sm font-semibold">
-                  Response: {response.status === 0 ? "0 (Network Error)" : `${response.status} ${response.status === 200 ? "OK" : ""}`}
+            <div
+              role="status"
+              className={cn(
+                "space-y-4 rounded-xl border border-l-4 p-4 animate-in fade-in slide-in-from-top-2 duration-300 motion-reduce:animate-none",
+                isSuccessStatus(response.status) ? "border-status-ok-border" : "border-status-down-border",
+              )}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-foreground">
+                  Response: {response.status === 0 ? "0 (Network Error)" : `${response.status} ${response.statusText}`}
                 </span>
-                {response.isTimeout && (
-                  <Badge variant="destructive" className="ml-auto text-xs">
-                    Timeout
-                  </Badge>
-                )}
-                {!response.isTimeout && response.status !== 200 && (
-                  <Badge variant="destructive" className="ml-auto text-xs">
-                    HTTP Error
+                {isSuccessStatus(response.status) ? (
+                  <Badge variant="success"><CheckCircle2 aria-hidden="true" /> Delivered</Badge>
+                ) : (
+                  <Badge variant="error">
+                    <AlertCircle aria-hidden="true" /> {response.status === 0 ? "Not delivered" : "HTTP Error"}
                   </Badge>
                 )}
               </div>
 
               <div className="space-y-1">
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Headers</p>
-                <div className="bg-background rounded-lg p-3 border border-border">
+                <div className={cn("max-h-48 overflow-auto", CODE_PANE)}>
                   {Object.entries(response.headers).map(([key, value]) => (
-                    <div key={key} className="text-xs font-mono text-foreground">
-                      <span className="text-muted-foreground">{key}: </span>{value}
+                    <div key={key} className="break-all">
+                      <span className="text-code-muted">{key}: </span>{value}
                     </div>
                   ))}
+                  {Object.keys(response.headers).length === 0 && (
+                    <span className="text-code-muted">No readable headers</span>
+                  )}
                 </div>
               </div>
 
               <div className="space-y-1">
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Body</p>
-                <div className="bg-background rounded-lg p-3 border border-border overflow-x-auto">
-                  <pre className="text-xs font-mono text-foreground">
-                    {JSON.stringify(response.body, null, 2)}
-                  </pre>
-                </div>
+                <pre className={cn("max-h-80 overflow-auto", CODE_PANE)}>
+                  {response.body === "" ? <span className="text-code-muted">Empty body</span> : formatBody(response.body)}
+                </pre>
               </div>
             </div>
           )}
@@ -392,10 +453,7 @@ export function WebhookTester({
                     </TableCell>
                     <TableCell className="font-medium">{entry.eventType}</TableCell>
                     <TableCell>
-                      <Badge
-                        variant={entry.status === "success" ? "outline" : "destructive"}
-                        className={entry.status === "success" ? "text-success border-success/30" : undefined}
-                      >
+                      <Badge variant={entry.status === "success" ? "success" : "error"}>
                         {entry.status === "success" ? "Delivered" : "Failed"}
                       </Badge>
                     </TableCell>
