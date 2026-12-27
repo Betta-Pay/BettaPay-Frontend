@@ -107,6 +107,13 @@
     --chart-4: #8B5CF6;
     --chart-5: #EF4444;
 
+    /* Code panes (payload editors, response bodies). Dark in both themes, per
+       the code-block exception above. */
+    --code-bg: #0B1120;
+    --code-fg: #E2E8F0;
+    --code-muted: #94A3B8;
+    --code-border: #1E293B;
+
     --sidebar: #FFFFFF;
     --sidebar-foreground: #0F172A;
     --sidebar-primary: #F0A500;
@@ -181,6 +188,11 @@
     --chart-3: #34D399;
     --chart-4: #A78BFA;
     --chart-5: #F87171;
+
+    --code-bg: #0B1120;
+    --code-fg: #E2E8F0;
+    --code-muted: #94A3B8;
+    --code-border: #334155;
 
     --sidebar: #0B1120;
     --sidebar-foreground: #F8FAFC;

@@ -7,6 +7,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Badge,
   Button,
   Input,
   Label,
@@ -14,12 +15,14 @@ import {
 import { useNotify } from "@/lib/hooks/useNotify";
 import {
   SIGNATURE_HEADER,
+  SIGNATURE_PREFIX,
   TIMESTAMP_HEADER,
   signPayload,
   verifyWebhookSignature,
   type WebhookSignatureVerification,
 } from "@/lib/webhooks/hmac";
 import { AlertCircle, CheckCircle2, Play, ShieldCheck, ShieldX, Zap } from "lucide-react";
+import { STATUS_TONE_BADGE } from "@/lib/status/palette";
 import { cn } from "@/lib/utils";
 
 const DEFAULT_SECRET = "whsec_test_secret123";
@@ -61,6 +64,23 @@ function tamperPayload(payload: string): string {
   return `${payload} `;
 }
 
+const CODE_PANE =
+  "rounded-lg border border-code-border bg-code p-3 font-mono text-xs leading-relaxed text-code-foreground";
+
+/** A signature with everything from the first differing character onwards marked. */
+function SignatureValue({ value, mismatchIndex }: { value: string; mismatchIndex: number | null }) {
+  // Indexes count hex characters, so skip the `sha256=` prefix.
+  const split = mismatchIndex === null ? value.length : SIGNATURE_PREFIX.length + mismatchIndex;
+  return (
+    <code className={cn("block break-all", CODE_PANE)}>
+      {value ? value.slice(0, split) : <span className="text-code-muted">(missing)</span>}
+      {value.length > split && (
+        <mark className="rounded-sm bg-status-down-bg text-status-down">{value.slice(split)}</mark>
+      )}
+    </code>
+  );
+}
+
 /**
  * Client-side webhook signature demo. Everything — the HMAC computation,
  * comparison and sample generation — happens in the browser; the secret is
@@ -74,6 +94,13 @@ export function SignatureVerifier() {
   const [signature, setSignature] = useState("");
   const [result, setResult] = useState<WebhookSignatureVerification | null>(null);
   const [isVerifying, setIsVerifying] = useState(false);
+
+  // A verdict only describes the inputs it was computed from, so editing any
+  // of them discards it instead of leaving a stale pass or fail on screen.
+  const edit = (setValue: (value: string) => void) => (event: { target: { value: string } }) => {
+    setValue(event.target.value);
+    setResult(null);
+  };
 
   const verify = useCallback(
     async (input?: {
@@ -146,6 +173,9 @@ export function SignatureVerifier() {
     [notify],
   );
 
+  // With no signature supplied there is nothing to compare, so mark nothing.
+  const mismatchIndex = result?.providedSignature ? result.firstMismatchIndex : null;
+
   return (
     <Card className="border border-border bg-card shadow-sm">
       <CardHeader>
@@ -167,11 +197,11 @@ export function SignatureVerifier() {
               id="signature-secret"
               type="password"
               value={secret}
-              onChange={(event) => setSecret(event.target.value)}
+              onChange={edit(setSecret)}
               placeholder="whsec_..."
               autoComplete="off"
               spellCheck={false}
-              className="h-10 border-border rounded-xl bg-muted font-mono text-sm"
+              className="font-mono"
             />
           </div>
           <div className="space-y-2">
@@ -179,10 +209,10 @@ export function SignatureVerifier() {
             <Input
               id="signature-timestamp"
               value={timestamp}
-              onChange={(event) => setTimestamp(event.target.value)}
+              onChange={edit(setTimestamp)}
               placeholder="1700000000"
               inputMode="numeric"
-              className="h-10 border-border rounded-xl bg-muted font-mono text-sm"
+              className="font-mono"
             />
           </div>
         </div>
@@ -192,10 +222,10 @@ export function SignatureVerifier() {
           <textarea
             id="signature-payload"
             value={payload}
-            onChange={(event) => setPayload(event.target.value)}
+            onChange={edit(setPayload)}
             rows={7}
             spellCheck={false}
-            className="w-full rounded-xl border border-border bg-muted p-3 text-xs font-mono text-foreground resize-y focus:outline-none focus:ring-2 focus:ring-primary/50"
+            className={cn("w-full resize-y focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", CODE_PANE)}
           />
           <p className="text-xs text-muted-foreground">
             The payload is signed as raw bytes. Empty or malformed JSON is still a valid
@@ -208,11 +238,11 @@ export function SignatureVerifier() {
           <Input
             id="signature-header"
             value={signature}
-            onChange={(event) => setSignature(event.target.value)}
+            onChange={edit(setSignature)}
             placeholder="sha256=..."
             autoComplete="off"
             spellCheck={false}
-            className="h-10 border-border rounded-xl bg-muted font-mono text-sm"
+            className="font-mono"
           />
         </div>
 
@@ -220,7 +250,6 @@ export function SignatureVerifier() {
           <Button
             onClick={() => void verify()}
             disabled={isVerifying}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl h-10 px-5 text-sm font-semibold"
           >
             {isVerifying ? (
               <>
@@ -235,14 +264,12 @@ export function SignatureVerifier() {
           <Button
             variant="outline"
             onClick={() => void simulate(false)}
-            className="rounded-xl h-10 px-4 text-sm"
           >
             <Zap className="w-3.5 h-3.5 mr-2" /> Simulate signed webhook
           </Button>
           <Button
             variant="outline"
             onClick={() => void simulate(true)}
-            className="rounded-xl h-10 px-4 text-sm"
           >
             <ShieldX className="w-3.5 h-3.5 mr-2" /> Simulate tampered payload
           </Button>
@@ -253,25 +280,22 @@ export function SignatureVerifier() {
             role="status"
             aria-live="polite"
             className={cn(
-              "space-y-3 rounded-xl border p-4",
-              result.valid
-                ? "border-success/30 bg-success/10"
-                : "border-destructive/30 bg-destructive/10",
+              "space-y-4 rounded-xl border border-l-4 p-4",
+              result.valid ? "border-status-ok-border" : "border-status-down-border",
             )}
           >
-            <div className="flex items-start gap-2">
-              {result.valid ? (
-                <CheckCircle2 className="w-5 h-5 shrink-0 text-success" />
-              ) : (
-                <AlertCircle className="w-5 h-5 shrink-0 text-destructive" />
-              )}
-              <div>
-                <p
-                  className={cn(
-                    "text-sm font-semibold",
-                    result.valid ? "text-success" : "text-destructive",
-                  )}
-                >
+            <div className="flex flex-wrap items-center gap-3">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "flex size-10 shrink-0 items-center justify-center rounded-xl border",
+                  STATUS_TONE_BADGE[result.valid ? "ok" : "down"],
+                )}
+              >
+                {result.valid ? <ShieldCheck className="size-5" /> : <ShieldX className="size-5" />}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-foreground">
                   {result.valid ? "Signature verified" : "Signature mismatch"}
                 </p>
                 <p className="text-xs text-muted-foreground">
@@ -280,13 +304,17 @@ export function SignatureVerifier() {
                     : result.reason}
                 </p>
               </div>
+              <Badge variant={result.valid ? "success" : "error"}>
+                {result.valid ? <CheckCircle2 aria-hidden="true" /> : <AlertCircle aria-hidden="true" />}
+                {result.valid ? "Verified" : "Invalid"}
+              </Badge>
             </div>
 
             <div className="space-y-1">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Canonical signed string
               </p>
-              <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg border border-border bg-background p-3 font-mono text-xs text-foreground">
+              <pre className={cn("max-h-64 overflow-auto whitespace-pre-wrap break-all", CODE_PANE)}>
                 {result.canonical}
               </pre>
             </div>
@@ -296,25 +324,21 @@ export function SignatureVerifier() {
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Computed
                 </p>
-                <code className="block break-all rounded-lg border border-border bg-background p-3 font-mono text-xs text-foreground">
-                  {result.computedSignature}
-                </code>
+                <SignatureValue value={result.computedSignature} mismatchIndex={mismatchIndex} />
               </div>
               <div className="space-y-1">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Provided
                 </p>
-                <code className="block break-all rounded-lg border border-border bg-background p-3 font-mono text-xs text-foreground">
-                  {result.providedSignature || "(missing)"}
-                </code>
+                <SignatureValue value={result.providedSignature} mismatchIndex={mismatchIndex} />
               </div>
             </div>
 
-            {!result.valid && result.firstMismatchIndex !== null && (
+            {!result.valid && mismatchIndex !== null && (
               <p className="text-xs text-muted-foreground">
                 First differing character:{" "}
                 <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-foreground">
-                  {result.firstMismatchIndex}
+                  {mismatchIndex}
                 </code>{" "}
                 (0-indexed, excluding the <code className="text-xs">sha256=</code> prefix).
               </p>

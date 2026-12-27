@@ -88,6 +88,13 @@ const config: Config = {
             border: "var(--status-neutral-border)",
           },
         },
+        // Code panes: payload editors and response bodies.
+        code: {
+          DEFAULT: "var(--code-bg)",
+          foreground: "var(--code-fg)",
+          muted: "var(--code-muted)",
+          border: "var(--code-border)",
+        },
         border: "var(--border)",
         input: "var(--input)",
         ring: "var(--ring)",

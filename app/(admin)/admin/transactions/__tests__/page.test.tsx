@@ -86,6 +86,17 @@ function advance(ms: number) {
   act(() => { jest.advanceTimersByTime(ms); });
 }
 
+/** Choose "Paused" in the refresh interval select. */
+async function pausePolling() {
+  fireEvent.click(screen.getByRole('combobox', { name: 'Refresh interval' }));
+  await settle();
+  const option = screen.getByRole('option', { name: 'Paused' });
+  fireEvent.pointerDown(option);
+  fireEvent.click(option);
+  await settle();
+  expect(screen.getByRole('combobox', { name: 'Refresh interval' })).toHaveTextContent('Paused');
+}
+
 function applyUrl(url: string) {
   const query = url.includes('?') ? url.slice(url.indexOf('?') + 1) : '';
   mockSearchParams = new URLSearchParams(query);
@@ -256,8 +267,7 @@ describe('AdminTransactionsPage filter debouncing', () => {
     renderPage();
     await settle();
     // Pause polling so a timer-driven refetch cannot be mistaken for a stale-filter write.
-    fireEvent.change(screen.getByLabelText('Refresh interval'), { target: { value: '0' } });
-    await settle();
+    await pausePolling();
 
     fireEvent.change(screen.getByLabelText('Merchant ID'), { target: { value: 'm1' } });
     advance(300);
@@ -306,8 +316,7 @@ describe('AdminTransactionsPage filter debouncing', () => {
     renderPage();
     await settle();
     // Pause polling so a timer-driven refetch cannot be mistaken for a stale-filter write.
-    fireEvent.change(screen.getByLabelText('Refresh interval'), { target: { value: '0' } });
-    await settle();
+    await pausePolling();
 
     fireEvent.change(screen.getByLabelText('Merchant ID'), { target: { value: 'm1' } });
     advance(300);
@@ -406,5 +415,31 @@ describe('AdminTransactionsPage filter debouncing', () => {
     expect(lastRequest().get('sort')).toBe('status');
     expect(lastRequest().get('cursor')).toBeNull();
     expect(screen.getByLabelText('Merchant ID')).toHaveValue('abc');
+  });
+});
+
+describe('AdminTransactionsPage ledger table', () => {
+  it('renders a native table with badges and formatted amounts', async () => {
+    renderPage();
+    await settle();
+
+    const table = screen.getByRole('table', { name: 'Platform ledger' });
+    expect(table.tagName).toBe('TABLE');
+    expect(screen.getAllByRole('columnheader')).toHaveLength(7);
+    const row = screen.getByRole('button', { name: 'tx_1' }).closest('tr');
+    expect(row).toHaveAttribute('aria-rowindex', '2');
+    expect(row).toHaveTextContent('payment');
+    expect(row).toHaveTextContent('settled');
+    expect(row).toHaveTextContent('10.00');
+  });
+
+  it('shows skeleton rows under the header until the first page arrives', async () => {
+    mockAdminGet.mockImplementation(() => new Promise(() => {}));
+    renderPage();
+    await settle();
+
+    expect(screen.getByRole('table', { name: 'Platform ledger' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByText('Loading transactions…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Status' })).toBeInTheDocument();
   });
 });
