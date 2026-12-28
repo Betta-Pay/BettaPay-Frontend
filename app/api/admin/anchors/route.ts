@@ -9,7 +9,8 @@
 import { NextResponse } from "next/server";
 import { guardAdminApi } from "@/lib/auth/adminApiGuard";
 import { anchorStore } from "@/lib/mock/anchors";
-import type { Anchor, KycLevel, SepProtocol } from "@/lib/types";
+import { validateSepFields } from "@/lib/anchors/validation";
+import type { Anchor, AnchorSepEndpoints, KycLevel, SepProtocol } from "@/lib/types";
 
 export const runtime = "nodejs";
 
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const { name, code, currency, country, flag, kycLevels, settlementTime, protocols, websiteUrl } = body as {
+  const { name, code, currency, country, flag, kycLevels, settlementTime, protocols, websiteUrl, homeDomain, sepEndpoints } = body as {
     name?: string;
     code?: string;
     currency?: string;
@@ -44,6 +45,8 @@ export async function POST(request: Request) {
     settlementTime?: string;
     protocols?: SepProtocol[];
     websiteUrl?: string | null;
+    homeDomain?: string | null;
+    sepEndpoints?: AnchorSepEndpoints;
   };
 
   if (!name || !code || !currency || !country) {
@@ -51,6 +54,11 @@ export async function POST(request: Request) {
       { error: "name, code, currency, and country are required" },
       { status: 400 }
     );
+  }
+
+  const sepError = validateSepFields({ protocols, websiteUrl, homeDomain, sepEndpoints });
+  if (sepError) {
+    return NextResponse.json({ error: sepError }, { status: 400 });
   }
 
   if (anchorStore.some((a) => a.code === code)) {
@@ -72,6 +80,8 @@ export async function POST(request: Request) {
     settlementTime: settlementTime ?? "Pending",
     protocols: protocols ?? ["SEP-24", "SEP-31"],
     websiteUrl: websiteUrl ?? null,
+    homeDomain: homeDomain ?? null,
+    sepEndpoints: sepEndpoints ?? {},
     enabled: true,
     createdAt: now,
     updatedAt: now,

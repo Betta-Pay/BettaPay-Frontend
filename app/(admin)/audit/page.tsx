@@ -4,9 +4,10 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { AlertTriangle, Download, RefreshCcw, ScrollText, Search, X } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle, Button, Input, Skeleton } from "@/components/ui";
+import { Alert, AlertDescription, AlertTitle, Button, Input, Label, Skeleton, buttonVariants } from "@/components/ui";
 import { EmptyState } from "@/components/shared";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { FilterSelect } from "@/components/admin/FilterSelect";
 import { AuditRow } from "@/components/admin/audit/AuditRow";
 import {
   ENTITY_TYPES,
@@ -32,8 +33,6 @@ async function fetchPage(filters: UrlFilters, cursor: string | null, signal?: Ab
   }
   return res.json();
 }
-
-const labelCls = "text-xs font-medium text-muted-foreground";
 
 function AuditExplorer() {
   const router = useRouter();
@@ -133,9 +132,9 @@ function AuditExplorer() {
             <a
               href={csvHref}
               download
-              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-sm font-medium hover:bg-muted"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
             >
-              <Download className="h-4 w-4" aria-hidden="true" />
+              <Download aria-hidden="true" />
               Export CSV
             </a>
           </div>
@@ -145,48 +144,46 @@ function AuditExplorer() {
       <form
         role="search"
         aria-label="Filter audit log"
-        className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4"
+        className="grid gap-4 rounded-xl border border-border bg-card p-4 shadow-card sm:grid-cols-2 lg:grid-cols-4"
         onSubmit={(e) => {
           e.preventDefault();
           push(draft);
         }}
       >
-        <div className="sm:col-span-2 lg:col-span-4">
-          <label htmlFor="audit-q" className={labelCls}>Search</label>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input id="audit-q" className="pl-9" placeholder="Action, entity, actor, IP, or anything in the changes" value={draft.q ?? ""} onChange={(e) => setField("q", e.target.value, false)} />
-          </div>
+        <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
+          <Label htmlFor="audit-q">Search</Label>
+          <Input id="audit-q" leadingIcon={<Search />} placeholder="Action, entity, actor, IP, or anything in the changes" value={draft.q ?? ""} onChange={(e) => setField("q", e.target.value, false)} />
         </div>
-        <div>
-          <label htmlFor="audit-entity" className={labelCls}>Entity type</label>
-          <select id="audit-entity" className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm" value={draft.entityType ?? ""} onChange={(e) => setField("entityType", e.target.value, true)}>
-            <option value="">All types</option>
-            {ENTITY_TYPES.map((t) => (<option key={t} value={t}>{t}</option>))}
-          </select>
-        </div>
-        <div>
-          <label htmlFor="audit-action" className={labelCls}>Action</label>
+        <FilterSelect
+          id="audit-entity"
+          label="Entity type"
+          allLabel="All types"
+          value={draft.entityType ?? ""}
+          options={ENTITY_TYPES.map((t) => ({ value: t, label: t }))}
+          onChange={(v) => setField("entityType", v, true)}
+        />
+        <div className="space-y-1.5">
+          <Label htmlFor="audit-action">Action</Label>
           <Input id="audit-action" list="audit-actions" placeholder="SETTINGS_UPDATE or KYB_*" value={draft.action ?? ""} onChange={(e) => setField("action", e.target.value, false)} />
           <datalist id="audit-actions">{KNOWN_ACTIONS.map((a) => (<option key={a} value={a} />))}</datalist>
         </div>
-        <div>
-          <label htmlFor="audit-actor" className={labelCls}>Actor</label>
+        <div className="space-y-1.5">
+          <Label htmlFor="audit-actor">Actor</Label>
           <Input id="audit-actor" placeholder="admin" value={draft.actor ?? ""} onChange={(e) => setField("actor", e.target.value, false)} />
         </div>
-        <div>
-          <label htmlFor="audit-ip" className={labelCls}>IP address</label>
+        <div className="space-y-1.5">
+          <Label htmlFor="audit-ip">IP address</Label>
           <Input id="audit-ip" className="font-mono" placeholder="102.89." value={draft.ip ?? ""} onChange={(e) => setField("ip", e.target.value, false)} />
         </div>
-        <div>
-          <label htmlFor="audit-from" className={labelCls}>From</label>
+        <div className="space-y-1.5">
+          <Label htmlFor="audit-from">From</Label>
           <Input id="audit-from" type="date" value={draft.from ?? ""} max={draft.to || undefined} onChange={(e) => setField("from", e.target.value, true)} />
         </div>
-        <div>
-          <label htmlFor="audit-to" className={labelCls}>To</label>
+        <div className="space-y-1.5">
+          <Label htmlFor="audit-to">To</Label>
           <Input id="audit-to" type="date" value={draft.to ?? ""} min={draft.from || undefined} onChange={(e) => setField("to", e.target.value, true)} />
         </div>
-        <div className="flex items-end">
+        <div className="flex items-end sm:col-span-2">
           {activeCount > 0 && (
             <Button type="button" variant="ghost" size="sm" onClick={reset}>
               <X className="mr-1 h-4 w-4" aria-hidden="true" />

@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import AdminBatchesPage from "../page";
@@ -104,14 +104,54 @@ describe("AdminBatchesPage", () => {
     mockEnabledAssets.data = [{ code: "USDC" }, { code: "EURC" }, { code: "NGNC" }];
     renderPage();
     const select = await screen.findByRole("combobox", { name: /Asset/ });
-    const options = within(select).getAllByRole("option").map((o) => o.textContent);
+    await userEvent.click(select);
+    const options = (await screen.findAllByRole("option")).map((o) => o.textContent);
     expect(options).toEqual(["All assets", "USDC", "EURC", "NGNC"]);
   });
 
   it("falls back to the default asset list while live assets are unavailable", async () => {
     renderPage();
     const select = await screen.findByRole("combobox", { name: /Asset/ });
-    const options = within(select).getAllByRole("option").map((o) => o.textContent);
+    await userEvent.click(select);
+    const options = (await screen.findAllByRole("option")).map((o) => o.textContent);
     expect(options).toEqual(["All assets", ...FALLBACK_ASSETS]);
+  });
+
+  it("sends the chosen status, resets to page 1, and can be cleared", async () => {
+    renderPage();
+    await screen.findByRole("button", { name: "Open batch bat_proc" });
+    await userEvent.click(screen.getByRole("combobox", { name: "Status" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Completed with failures" }));
+    const lastUrl = () => new URL(String((global.fetch as jest.Mock).mock.calls.at(-1)![0]), "http://x");
+    await waitFor(() => expect(lastUrl().searchParams.get("status")).toBe("completed_with_failures"));
+    expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("Completed with failures");
+
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByRole("combobox", { name: "Status" })).toHaveTextContent("All statuses");
+  });
+
+  it("pages with the cursor and blocks Next until the new page arrives", async () => {
+    const store = getBatchStore();
+    const data = store.batches.map((b) => summarizeBatch(b, membersOf(b.id)));
+    let resolvePage2: ((v: unknown) => void) | undefined;
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce(ok({ data: [data[0]], total: 2, nextCursor: "CUR1" }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolvePage2 = resolve; }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    renderPage();
+
+    const nav = await screen.findByRole("navigation", { name: "Pagination" });
+    expect(within(nav).getByRole("status")).toHaveTextContent("2 batches · Page 1");
+    expect(within(nav).getByRole("button", { name: "Previous" })).toBeDisabled();
+
+    await userEvent.click(within(nav).getByRole("button", { name: "Next" }));
+    expect(String(fetchMock.mock.calls[1][0])).toContain("cursor=CUR1");
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+
+    await act(async () => { resolvePage2!(ok({ data: [data[1]], total: 2, nextCursor: null })); });
+    expect(await screen.findByRole("button", { name: `Open batch ${data[1].id}` })).toBeInTheDocument();
+    expect(screen.getByText(/Page 2/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous" })).toBeEnabled();
   });
 });

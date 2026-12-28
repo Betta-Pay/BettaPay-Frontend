@@ -9,6 +9,10 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      // Tailwind 3 ships no `aria-invalid:` variant; the form primitives rely on it.
+      aria: {
+        invalid: 'invalid="true"',
+      },
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",
